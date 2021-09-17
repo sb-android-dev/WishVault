@@ -1,0 +1,22 @@
+package com.sbdev.example.mywishlist.data.db
+
+import androidx.lifecycle.LiveData
+import androidx.room.*
+import com.sbdev.example.mywishlist.data.db.entities.CategoryItem
+
+@Dao
+interface CategoryListDao {
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: CategoryItem)
+
+    @Insert
+    suspend fun insertAll(items: List<CategoryItem>)
+
+    @Delete
+    suspend fun delete(item: CategoryItem)
+
+    @Query("SELECT * FROM category_items")
+    fun getCategoryList(): LiveData<List<CategoryItem>>
+
+}

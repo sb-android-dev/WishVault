@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">My Wishlist</string>
+    <string name="empty_state_message"><b>Looks like you don\'t have any item.</b>\n Add item using below button.</string>
+</resources>

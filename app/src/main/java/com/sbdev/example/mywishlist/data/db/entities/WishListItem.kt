@@ -1,0 +1,23 @@
+package com.sbdev.example.mywishlist.data.db.entities
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "wish_list_items")
+data class WishListItem(
+    @ColumnInfo(name = "item_name")
+    var name: String,
+
+    @ColumnInfo(name = "item_price")
+    var price: Double,
+
+    @ColumnInfo(name = "item_category")
+    var categoryId: Long,
+
+    @ColumnInfo(name = "item_note")
+    var note: String = ""
+){
+    @PrimaryKey(autoGenerate = true)
+    var id: Int? = null
+}
