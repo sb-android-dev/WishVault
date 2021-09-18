@@ -8,7 +8,11 @@
   <component name="DesignSurface">
     <option name="filePathToZoomLevelMap">
       <map>
+        <entry key="..\:/Project (Self)/MyWishlist/app/src/main/res/layout/activity_main.xml" value="0.20725995316159251" />
         <entry key="..\:/Project (Self)/MyWishlist/app/src/main/res/layout/dialog_add_wish_list_item.xml" value="0.5" />
+        <entry key="..\:/Project (Self)/MyWishlist/app/src/main/res/layout/dialog_filter_item.xml" value="0.20725995316159251" />
+        <entry key="..\:/Project (Self)/MyWishlist/app/src/main/res/layout/layout_rich_url_preview.xml" value="2.0" />
+        <entry key="..\:/Project (Self)/MyWishlist/app/src/main/res/layout/layout_rich_url_preview_list.xml" value="0.4756944444444444" />
         <entry key="..\:/Project (Self)/MyWishlist/app/src/main/res/layout/recycler_wish_list_item.xml" value="0.5" />
       </map>
     </option>

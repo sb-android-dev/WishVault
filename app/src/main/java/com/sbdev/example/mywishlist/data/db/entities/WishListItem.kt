@@ -16,7 +16,10 @@ data class WishListItem(
     var categoryId: Long,
 
     @ColumnInfo(name = "item_note")
-    var note: String = ""
+    var note: String = "",
+
+    @ColumnInfo(name = "item_link")
+    var link: String = ""
 ){
     @PrimaryKey(autoGenerate = true)
     var id: Int? = null

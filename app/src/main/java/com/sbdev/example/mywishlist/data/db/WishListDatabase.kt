@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 @Database(
     entities = [WishListItem::class, CategoryItem::class],
-    version = 3
+    version = 4
 )
 abstract class WishListDatabase : RoomDatabase() {
 
@@ -46,24 +46,38 @@ abstract class WishListDatabase : RoomDatabase() {
                 }
 
             }
-        }).addMigrations(MIGRATION_1_2)
-            .addMigrations(MIGRATION_2_3).build()
+        })
+            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_2_3)
+            .addMigrations(MIGRATION_3_4)
+            .build()
 
         /*
         Version 2
-        adds "created_at" & "updated_at" columns in "item_stock" table
+        adds nothing
          */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
-//                database.execSQL("ALTER TABLE item_stock ADD COLUMN created_date INTEGER NOT NULL DEFAULT 0")
-//                database.execSQL("ALTER TABLE item_stock ADD COLUMN updated_date INTEGER NOT NULL DEFAULT 0")
             }
         }
 
+        /*
+        Version 3
+        adds "item_note" column to "wish_list_items"
+         */
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE wish_list_items ADD COLUMN item_note TEXT NOT NULL DEFAULT ''")
-//                database.execSQL("ALTER TABLE item_stock ADD COLUMN updated_date INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /*
+        Version 4
+        adds "item_link" column to "wish_list_items"
+         */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE wish_list_items ADD COLUMN item_link TEXT NOT NULL DEFAULT ''")
             }
         }
 

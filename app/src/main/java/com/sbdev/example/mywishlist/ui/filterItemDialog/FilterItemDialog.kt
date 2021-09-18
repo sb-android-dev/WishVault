@@ -43,7 +43,7 @@ class FilterItemDialog(
 //            val height = ViewGroup.LayoutParams.MATCH_PARENT
 //            dialog!!.window!!.setLayout(width, height)
 
-            dialog!!.window?.setWindowAnimations(R.style.DialogAnimationBottom)
+            dialog!!.window?.setWindowAnimations(R.style.DialogAnimationRight)
         }
     }
 
@@ -60,11 +60,11 @@ class FilterItemDialog(
             dismiss()
         }
 
-        val adapter = CategoryRecyclerAdapter(context!!, listOf())
+        val adapter = CategoryRecyclerAdapter(requireContext(), listOf())
         binding.rvCategory.layoutManager = LinearLayoutManager(activity)
         binding.rvCategory.addItemDecoration(
             SpaceItemDecoration(
-                activity!!.baseContext,
+                requireActivity().baseContext,
                 R.dimen._0dp,
                 wantToShowFirstSpace = false,
                 wantToShowLastSpace = false

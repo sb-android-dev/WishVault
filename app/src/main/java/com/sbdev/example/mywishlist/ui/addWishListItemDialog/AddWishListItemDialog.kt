@@ -1,25 +1,54 @@
 package com.sbdev.example.mywishlist.ui.addWishListItemDialog
 
+import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
+import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.ViewModelProvider
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.bumptech.glide.Glide
+import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.engine.GlideException
+import com.bumptech.glide.request.RequestListener
+import com.bumptech.glide.request.target.Target
+import com.sbdev.example.mywishlist.R
 import com.sbdev.example.mywishlist.data.db.entities.CategoryItem
 import com.sbdev.example.mywishlist.data.db.entities.WishListItem
 import com.sbdev.example.mywishlist.databinding.DialogAddWishListItemBinding
 import com.sbdev.example.mywishlist.ui.wishList.AddDialogListener
 import com.sbdev.example.mywishlist.utilities.CategorySpinnerAdapter
+import io.github.ponnamkarthik.richlinkpreview.*
 
 class AddWishListItemDialog(
     private val categoryList: List<CategoryItem>,
     private val listener: AddDialogListener
-) : BottomSheetDialogFragment() {
+) : DialogFragment() {
+
+    private lateinit var richPreview: RichPreview
 
     companion object {
         const val TAG = "add_wish_list_item_dialog"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setStyle(STYLE_NORMAL, R.style.FullDialogStyle)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (dialog == null)
+            return
+        else {
+//            val width = ViewGroup.LayoutParams.MATCH_PARENT
+//            val height = ViewGroup.LayoutParams.MATCH_PARENT
+//            dialog!!.window!!.setLayout(width, height)
+
+            dialog!!.window?.setWindowAnimations(R.style.DialogAnimationBottom)
+        }
     }
 
     override fun onCreateView(
@@ -50,10 +79,73 @@ class AddWishListItemDialog(
             }
         }
 
+        richPreview = RichPreview(object: ResponseListener{
+            override fun onData(metaData: MetaData?) {
+                if (metaData != null) {
+                    binding.mcvLinkPreview.mcvLinkPreview.visibility = View.VISIBLE
+                    Log.d("AddWishListItem", "onData: favicon: ${metaData.favicon}")
+                    if(metaData.favicon != null){
+                        Glide.with(requireContext()).load(metaData.favicon)
+                            .listener(object: RequestListener<Drawable>{
+                                override fun onLoadFailed(
+                                    e: GlideException?,
+                                    model: Any?,
+                                    target: Target<Drawable>?,
+                                    isFirstResource: Boolean
+                                ): Boolean {
+                                    binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.GONE
+                                    return true
+                                }
+
+                                override fun onResourceReady(
+                                    resource: Drawable?,
+                                    model: Any?,
+                                    target: Target<Drawable>?,
+                                    dataSource: DataSource?,
+                                    isFirstResource: Boolean
+                                ): Boolean {
+                                    return true
+                                }
+
+                            })
+                            .into(binding.mcvLinkPreview.ivPreviewFavicon)
+                        binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.VISIBLE
+                    } else {
+                        binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.GONE
+                    }
+                    Log.d("AddWishListItem", "onData: image: ${metaData.imageurl}")
+                    if(metaData.imageurl != null) {
+                        Glide.with(requireContext()).load(metaData.imageurl)
+                            .into(binding.mcvLinkPreview.ivPreviewImage)
+                        binding.mcvLinkPreview.ivPreviewImage.visibility = View.VISIBLE
+                    } else {
+                        binding.mcvLinkPreview.ivPreviewImage.visibility = View.GONE
+                    }
+                    binding.mcvLinkPreview.tvPreviewWebsite.text = metaData.sitename
+                    binding.mcvLinkPreview.tvPreviewTitle.text = metaData.title
+                    binding.mcvLinkPreview.tvPreviewDescription.text = metaData.description
+                }
+            }
+
+            override fun onError(e: java.lang.Exception?) {
+                Log.e("AddWishListItem", "onError: " + e?.localizedMessage)
+            }
+
+        })
+
+        binding.etItemLink.onFocusChangeListener =
+            View.OnFocusChangeListener { _view, isHaveFocus ->
+                if (!isHaveFocus) {
+                    if (binding.etItemLink.text.toString().isNotEmpty())
+                        richPreview.getPreview(binding.etItemLink.text.toString())
+                }
+            }
+
         binding.btnAdd.setOnClickListener {
             val name = binding.etItemName.text.toString()
             val price = binding.etItemPrice.text.toString()
             val note = binding.etItemNote.text.toString()
+            val link = binding.etItemLink.text.toString()
 
             if (name.isEmpty() || price.isEmpty()) {
                 if (name.isEmpty()) {
@@ -68,7 +160,7 @@ class AddWishListItemDialog(
                 return@setOnClickListener
             }
 
-            val item = WishListItem(name, price.toDouble(), viewModel.categoryId, note)
+            val item = WishListItem(name, price.toDouble(), viewModel.categoryId, note, link)
             listener.onAddButtonClicked(item)
             dismiss()
         }
