@@ -5,9 +5,8 @@
     android:id="@+id/mcvLinkPreview"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    style="@style/RichUrlCardStyle"
     android:visibility="gone"
-    app:cardElevation="1dp"
-    app:cardBackgroundColor="@color/surface_bg_color"
     tools:visibility="visible">
 
     <androidx.constraintlayout.widget.ConstraintLayout

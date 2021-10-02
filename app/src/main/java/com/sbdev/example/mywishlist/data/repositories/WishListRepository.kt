@@ -14,4 +14,6 @@ class WishListRepository(private val db: WishListDatabase) {
     fun getFilteredWishList(categoryIds: Array<Long>) = db.getWishListDao().getFilteredWishList(categoryIds)
 
     fun getCategoryList() = db.getCategoryListDao().getCategoryList()
+
+    fun getWishListItem(itemId: Int) = db.getWishListDao().getWishListItem(itemId)
 }

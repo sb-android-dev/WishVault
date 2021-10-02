@@ -12,16 +12,19 @@ import com.sbdev.example.mywishlist.data.db.entities.WishListItem
 import com.sbdev.example.mywishlist.databinding.ActivityMainBinding
 import com.sbdev.example.mywishlist.ui.addWishListItemDialog.AddWishListItemDialog
 import com.sbdev.example.mywishlist.ui.filterItemDialog.FilterItemDialog
+import com.sbdev.example.mywishlist.ui.wishListItemDetailDialog.WishListItemDetailDialog
 import com.sbdev.example.mywishlist.utilities.SpaceItemDecoration
 import com.sbdev.example.mywishlist.utilities.WishListItemAdapter
+import com.sbdev.example.mywishlist.utilities.WishListItemListener
 import org.kodein.di.KodeinAware
+import org.kodein.di.android.closestKodein
 import org.kodein.di.android.kodein
 import org.kodein.di.generic.instance
 import java.text.DecimalFormat
 
 class MainActivity : AppCompatActivity(), KodeinAware {
 
-    override val kodein by kodein()
+    override val kodein by closestKodein()
     private val factory: WishListViewModelFactory by instance()
 
     companion object{
@@ -43,7 +46,17 @@ class MainActivity : AppCompatActivity(), KodeinAware {
         )
 
         binding.rvWishList.setEmptyView(binding.clEmptyState)
-        val adapter = WishListItemAdapter(this, viewModel, ribbonColors)
+        val adapter = WishListItemAdapter(this, object: WishListItemListener{
+            override fun onClick(item: WishListItem) {
+                val dialog = WishListItemDetailDialog(viewModel, item.id!!)
+                dialog.show(supportFragmentManager, WishListItemDetailDialog.TAG)
+            }
+
+            override fun onRemove(item: WishListItem) {
+                viewModel.delete(item)
+            }
+
+        }, ribbonColors)
         binding.rvWishList.layoutManager = LinearLayoutManager(this)
         binding.rvWishList.addItemDecoration(
             SpaceItemDecoration(

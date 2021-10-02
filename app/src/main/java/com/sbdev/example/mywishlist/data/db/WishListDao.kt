@@ -20,4 +20,8 @@ interface WishListDao {
     @Transaction
     @Query("SELECT * FROM wish_list_items WHERE item_category IN (:categoryIds)")
     fun getFilteredWishList(categoryIds: Array<Long>): LiveData<List<WishListItemWithCategory>>
+
+    @Transaction
+    @Query("SELECT * FROM wish_list_items WHERE id = (:itemId)")
+    fun getWishListItem(itemId: Int): LiveData<WishListItemWithCategory>
 }

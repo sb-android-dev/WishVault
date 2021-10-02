@@ -4,13 +4,12 @@ import android.content.Context
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.sbdev.example.mywishlist.data.db.WishListItemWithCategory
-import com.sbdev.example.mywishlist.ui.wishList.WishListViewModel
 import java.util.*
 import kotlin.collections.ArrayList
 
 class WishListItemAdapter(
     val context: Context,
-    private val viewModel: WishListViewModel,
+    private val listener: WishListItemListener,
     private val ribbonColor: Array<Int>
 ) : RecyclerView.Adapter<WishListViewHolder>() {
 
@@ -28,7 +27,7 @@ class WishListItemAdapter(
         holder: WishListViewHolder,
         position: Int
     ) {
-        holder.bindView(filteredItems[position], position, context, viewModel, ribbonColor)
+        holder.bindView(filteredItems[position], position, context, listener, ribbonColor)
     }
 
     override fun getItemCount(): Int = filteredItems.size

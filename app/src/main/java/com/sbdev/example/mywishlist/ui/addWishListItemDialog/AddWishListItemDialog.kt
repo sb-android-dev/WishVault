@@ -116,6 +116,28 @@ class AddWishListItemDialog(
                     Log.d("AddWishListItem", "onData: image: ${metaData.imageurl}")
                     if(metaData.imageurl != null) {
                         Glide.with(requireContext()).load(metaData.imageurl)
+                            .listener(object: RequestListener<Drawable> {
+                                override fun onLoadFailed(
+                                    e: GlideException?,
+                                    model: Any?,
+                                    target: Target<Drawable>?,
+                                    isFirstResource: Boolean
+                                ): Boolean {
+                                    binding.mcvLinkPreview.ivPreviewImage.visibility = View.GONE
+                                    return true
+                                }
+
+                                override fun onResourceReady(
+                                    resource: Drawable?,
+                                    model: Any?,
+                                    target: Target<Drawable>?,
+                                    dataSource: DataSource?,
+                                    isFirstResource: Boolean
+                                ): Boolean {
+                                    return true
+                                }
+
+                            })
                             .into(binding.mcvLinkPreview.ivPreviewImage)
                         binding.mcvLinkPreview.ivPreviewImage.visibility = View.VISIBLE
                     } else {

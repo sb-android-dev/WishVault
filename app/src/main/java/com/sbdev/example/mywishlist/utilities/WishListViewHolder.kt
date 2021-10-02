@@ -40,7 +40,7 @@ class WishListViewHolder(private val binding: RecyclerWishListItemBinding) :
         item: WishListItemWithCategory,
         position: Int,
         context: Context,
-        viewModel: WishListViewModel,
+        listener: WishListItemListener,
         ribbonColor: Array<Int>
     ){
         binding.tvItemName.text = item.wishListItem.name
@@ -131,7 +131,11 @@ class WishListViewHolder(private val binding: RecyclerWishListItemBinding) :
 //                binding.bottomRibbon.setBackgroundColor(ContextCompat.getColor(context, ribbonColor[position%7]))
 
         binding.ivRemove.setOnClickListener {
-            viewModel.delete(item.wishListItem)
+            listener.onRemove(item.wishListItem)
+        }
+
+        itemView.setOnClickListener{
+            listener.onClick(item.wishListItem)
         }
     }
 }

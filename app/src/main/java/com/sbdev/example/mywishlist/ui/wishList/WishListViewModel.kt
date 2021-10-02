@@ -29,4 +29,6 @@ class WishListViewModel(private val repository: WishListRepository) : ViewModel(
         else
             repository.getWishList()
     }
+
+    fun getWishListItem(id: Int) = repository.getWishListItem(id)
 }
