@@ -1,60 +1,67 @@
 package com.sbdev.example.mywishlist.utilities
 
 import android.content.Context
+import android.util.Log
 import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.sbdev.example.mywishlist.data.db.WishListItemWithCategory
-import java.util.*
-import kotlin.collections.ArrayList
+import com.sbdev.example.mywishlist.domain.model.WishListItemWithCategory
 
 class WishListItemAdapter(
     val context: Context,
-    private val listener: WishListItemListener,
-    private val ribbonColor: Array<Int>
-) : RecyclerView.Adapter<WishListViewHolder>() {
+    private val listener: WishListItemListener
+) : ListAdapter<WishListItemWithCategory, WishListViewHolder>(WishListDiffCallback()) {
 
-    private var items: List<WishListItemWithCategory> = ArrayList()
-    private var filteredItems: MutableList<WishListItemWithCategory> = mutableListOf()
+//    private val itemList: MutableList<WishListItemWithCategory> = ArrayList()
 
-    override fun onCreateViewHolder(
-        parent: ViewGroup,
-        viewType: Int
-    ): WishListViewHolder {
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): WishListViewHolder {
+        Log.d("WishListAdapter", "onCreateViewHolder")
         return WishListViewHolder.from(parent)
     }
 
-    override fun onBindViewHolder(
-        holder: WishListViewHolder,
-        position: Int
-    ) {
-        holder.bindView(filteredItems[position], position, context, listener, ribbonColor)
+    override fun onBindViewHolder(holder: WishListViewHolder, position: Int) {
+        Log.d("WishListAdapter", "onBindViewHolder")
+        holder.bindView(getItem(position), listener)
     }
 
-    override fun getItemCount(): Int = filteredItems.size
-
-    fun addWishListItems(wishList: List<WishListItemWithCategory>){
-        items = wishList
-        filterBySearch()
-    }
-
-    fun getTotalAmount() : Double{
+    fun getTotalAmount(): Double {
         var total = 0.0
-        for(item in filteredItems){
+        Log.d("WishListAdapter", "getTotalAmount: ${currentList.size}")
+        for (item in currentList) {
             total += item.wishListItem.price
         }
 
         return total
     }
 
-    fun filterBySearch(searchQuery: String = "") {
-        filteredItems.clear()
-        if(searchQuery.isEmpty()) {
-            filteredItems.addAll(items)
-        } else {
-            filteredItems.addAll(items.filter {
-                it.wishListItem.name.lowercase(Locale.ROOT).contains(searchQuery.lowercase(Locale.ROOT))
-            })
-        }
-        notifyDataSetChanged()
+//    fun setList(items: List<WishListItemWithCategory>){
+//        itemList.clear()
+//        itemList.addAll(items)
+//        notifyDataSetChanged()
+//    }
+//
+//    override fun getItemCount(): Int {
+//        return itemList.size
+//    }
+
+}
+
+private class WishListDiffCallback : DiffUtil.ItemCallback<WishListItemWithCategory>() {
+    override fun areItemsTheSame(
+        oldItem: WishListItemWithCategory,
+        newItem: WishListItemWithCategory
+    ): Boolean {
+        Log.d("WishListDiffCallback", "areItemsTheSame: oldItem -> $oldItem & newItem -> $newItem")
+        return oldItem == newItem
     }
+
+    override fun areContentsTheSame(
+        oldItem: WishListItemWithCategory,
+        newItem: WishListItemWithCategory
+    ): Boolean {
+        Log.d("WishListDiffCallback", "areContentsTheSame: oldItem -> $oldItem & newItem -> $newItem")
+        return oldItem == newItem
+    }
+
 }

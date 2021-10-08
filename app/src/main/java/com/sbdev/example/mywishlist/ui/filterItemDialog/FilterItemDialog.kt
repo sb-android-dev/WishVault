@@ -12,22 +12,17 @@ import com.sbdev.example.mywishlist.databinding.DialogFilterItemBinding
 import com.sbdev.example.mywishlist.ui.wishList.FilterItemListener
 import com.sbdev.example.mywishlist.utilities.CategoryRecyclerAdapter
 import com.sbdev.example.mywishlist.utilities.SpaceItemDecoration
-import org.kodein.di.KodeinAware
-import org.kodein.di.android.x.kodein
-import org.kodein.di.generic.instance
 
 class FilterItemDialog(
     private val categoryIds: Array<Long>?,
     private val listener: FilterItemListener
-) : DialogFragment(),
-    KodeinAware {
-
-    override val kodein by kodein()
-    private val factory: FilterItemViewModelFactory by instance()
+) : DialogFragment(){
 
     companion object {
         const val TAG = "filter_item_dialog"
     }
+
+    lateinit var viewModel: FilterItemViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,7 +49,7 @@ class FilterItemDialog(
     ): View {
         val binding = DialogFilterItemBinding.inflate(layoutInflater)
 
-        val viewModel = ViewModelProvider(this, factory).get(FilterItemViewModel::class.java)
+        viewModel = ViewModelProvider(requireActivity()).get(FilterItemViewModel::class.java)
 
         binding.ivClose.setOnClickListener {
             dismiss()
@@ -91,6 +86,11 @@ class FilterItemDialog(
         }
 
         return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+//        viewModel = ViewModelProvider(requireActivity()).get(FilterItemViewModel::class.java)
     }
 
 }

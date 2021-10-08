@@ -1,8 +1,9 @@
-package com.sbdev.example.mywishlist.data.db.entities
+package com.sbdev.example.mywishlist.domain.model
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.lang.Exception
 
 @Entity(tableName = "wish_list_items")
 data class WishListItem(
@@ -24,3 +25,5 @@ data class WishListItem(
     @PrimaryKey(autoGenerate = true)
     var id: Int? = null
 }
+
+class InvalidWishListItemException(message: String): Exception(message)

@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">My Wishlist</string>
     <string name="empty_state_message"><b>Looks like you don\'t have any item.</b>\n Add item using below button.</string>
+    <string name="search">Search</string>
+    <string name="filter_list">Filter List</string>
+    <string name="add_item">Add Item</string>
+    <string name="remove_item">Remove Item</string>
 </resources>

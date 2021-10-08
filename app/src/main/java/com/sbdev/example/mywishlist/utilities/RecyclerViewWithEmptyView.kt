@@ -1,4 +1,4 @@
-package com.sbdev.example.stockmanager.utilities
+package com.sbdev.example.mywishlist.utilities
 
 import android.content.Context
 import android.util.AttributeSet
@@ -26,6 +26,71 @@ class RecyclerViewWithEmptyView @JvmOverloads constructor(
                 }
             }
         }
+
+        override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
+            val adapter = adapter
+            if (adapter != null) {
+                if (adapter.itemCount == 0) {
+                    emptyView.visibility = VISIBLE
+                    this@RecyclerViewWithEmptyView.visibility = GONE
+                } else {
+                    emptyView.visibility = GONE
+                    this@RecyclerViewWithEmptyView.visibility = VISIBLE
+                }
+            }
+        }
+
+        override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
+            val adapter = adapter
+            if (adapter != null) {
+                if (adapter.itemCount == 0) {
+                    emptyView.visibility = VISIBLE
+                    this@RecyclerViewWithEmptyView.visibility = GONE
+                } else {
+                    emptyView.visibility = GONE
+                    this@RecyclerViewWithEmptyView.visibility = VISIBLE
+                }
+            }
+        }
+
+        override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) {
+            val adapter = adapter
+            if (adapter != null) {
+                if (adapter.itemCount == 0) {
+                    emptyView.visibility = VISIBLE
+                    this@RecyclerViewWithEmptyView.visibility = GONE
+                } else {
+                    emptyView.visibility = GONE
+                    this@RecyclerViewWithEmptyView.visibility = VISIBLE
+                }
+            }
+        }
+
+        override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) {
+            val adapter = adapter
+            if (adapter != null) {
+                if (adapter.itemCount == 0) {
+                    emptyView.visibility = VISIBLE
+                    this@RecyclerViewWithEmptyView.visibility = GONE
+                } else {
+                    emptyView.visibility = GONE
+                    this@RecyclerViewWithEmptyView.visibility = VISIBLE
+                }
+            }
+        }
+
+        override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) {
+            val adapter = adapter
+            if (adapter != null) {
+                if (adapter.itemCount == 0) {
+                    emptyView.visibility = VISIBLE
+                    this@RecyclerViewWithEmptyView.visibility = GONE
+                } else {
+                    emptyView.visibility = GONE
+                    this@RecyclerViewWithEmptyView.visibility = VISIBLE
+                }
+            }
+        }
     }
 
     override fun setAdapter(adapter: Adapter<*>?) {
@@ -36,7 +101,7 @@ class RecyclerViewWithEmptyView @JvmOverloads constructor(
         emptyObserver.onChanged()
     }
 
-    public fun setEmptyView(emptyView: View) {
+    fun setEmptyView(emptyView: View) {
         this.emptyView = emptyView
     }
 

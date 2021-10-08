@@ -1,9 +1,9 @@
-package com.sbdev.example.mywishlist.data.db
+package com.sbdev.example.mywishlist.domain.model
 
 import androidx.room.Embedded
 import androidx.room.Relation
-import com.sbdev.example.mywishlist.data.db.entities.CategoryItem
-import com.sbdev.example.mywishlist.data.db.entities.WishListItem
+import com.sbdev.example.mywishlist.domain.model.CategoryItem
+import com.sbdev.example.mywishlist.domain.model.WishListItem
 
 data class WishListItemWithCategory(
 

@@ -1,6 +1,6 @@
 package com.sbdev.example.mywishlist.utilities
 
-import com.sbdev.example.mywishlist.data.db.entities.WishListItem
+import com.sbdev.example.mywishlist.domain.model.WishListItem
 
 interface WishListItemListener {
 

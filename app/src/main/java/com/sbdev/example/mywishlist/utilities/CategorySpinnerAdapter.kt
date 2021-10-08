@@ -8,7 +8,7 @@ import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.TextView
 import com.sbdev.example.mywishlist.R
-import com.sbdev.example.mywishlist.data.db.entities.CategoryItem
+import com.sbdev.example.mywishlist.domain.model.CategoryItem
 
 class CategorySpinnerAdapter(
     c: Context,

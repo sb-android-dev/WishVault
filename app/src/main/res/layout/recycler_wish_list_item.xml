@@ -1,117 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/mcvWishListItem"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_marginStart="4dp"
     android:layout_marginEnd="4dp"
     app:cardCornerRadius="4dp">
 
-        <androidx.constraintlayout.widget.ConstraintLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <View
+            android:id="@+id/topRibbon"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="4dp"
+            app:layout_constraintEnd_toEndOf="@id/tvItemName"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
-            <View
-                android:id="@+id/topRibbon"
-                android:layout_width="match_parent"
-                android:layout_height="4dp"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintEnd_toEndOf="@id/tvItemName"/>
+        <ImageView
+            android:id="@+id/ivCategoryImage"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:alpha="0.2"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@id/tvItemName"
+            app:tint="@color/textColor"
+            tools:ignore="ContentDescription,ImageContrastCheck"
+            tools:src="@drawable/ic_appliances" />
 
-            <!--            <View-->
-            <!--                android:id="@+id/startRibbon"-->
-            <!--                android:layout_width="5dp"-->
-            <!--                android:layout_height="0dp"-->
-            <!--                app:layout_constraintBottom_toBottomOf="parent"-->
-            <!--                app:layout_constraintStart_toStartOf="parent"-->
-            <!--                app:layout_constraintTop_toTopOf="parent" />-->
+        <TextView
+            android:id="@+id/tvItemName"
+            android:layout_width="@dimen/_0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="8dp"
+            android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6"
+            android:textColor="@color/textColor"
+            android:textSize="18sp"
+            app:layout_constraintEnd_toStartOf="@id/ivRemove"
+            app:layout_constraintStart_toEndOf="@id/ivCategoryImage"
+            app:layout_constraintTop_toBottomOf="@id/topRibbon"
+            tools:text="Item Name" />
 
-            <!--    <View-->
-            <!--        android:id="@+id/bottomRibbon"-->
-            <!--        android:layout_width="match_parent"-->
-            <!--        android:layout_height="2.5dp"-->
-            <!--        app:layout_constraintStart_toStartOf="parent"-->
-            <!--        app:layout_constraintBottom_toBottomOf="parent" />-->
+        <TextView
+            android:id="@+id/tvItemPrice"
+            android:layout_width="@dimen/_0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="8dp"
+            android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
+            android:textColor="@color/textColor"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toTopOf="@id/tvItemNote"
+            app:layout_constraintEnd_toStartOf="@id/ivRemove"
+            app:layout_constraintStart_toEndOf="@id/ivCategoryImage"
+            app:layout_constraintTop_toBottomOf="@id/tvItemName"
+            tools:text="Item Price" />
 
-            <ImageView
-                android:id="@+id/ivCategoryImage"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                tools:src="@drawable/ic_appliances"
-                android:alpha="0.2"
-                app:tint="?attr/editTextColor"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="@id/tvItemName"
-                android:layout_marginStart="8dp"/>
+        <TextView
+            android:id="@+id/tvItemNote"
+            android:layout_width="@dimen/_0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginBottom="8dp"
+            android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
+            android:textColor="@color/textColor"
+            android:textSize="12sp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/ivRemove"
+            app:layout_constraintStart_toEndOf="@id/ivCategoryImage"
+            app:layout_constraintTop_toBottomOf="@id/tvItemPrice"
+            tools:text="Item Note"
+            tools:visibility="visible" />
 
-            <TextView
-                android:id="@+id/tvItemName"
-                android:layout_width="@dimen/_0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="8dp"
-                android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6"
-                android:textSize="18sp"
-                app:layout_constraintStart_toEndOf="@id/ivCategoryImage"
-                app:layout_constraintEnd_toStartOf="@id/ivRemove"
-                app:layout_constraintTop_toBottomOf="@id/topRibbon"
-                tools:text="Item Name"/>
+        <ImageView
+            android:id="@+id/ivRemove"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="8dp"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="@string/remove_item"
+            android:padding="8dp"
+            android:src="@drawable/ic_close"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/tvItemName"
+            app:tint="@color/design_default_color_error" />
 
-            <TextView
-                android:id="@+id/tvItemPrice"
-                android:layout_width="@dimen/_0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginTop="4dp"
-                android:layout_marginEnd="8dp"
-                android:layout_marginBottom="8dp"
-                android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                app:layout_constraintStart_toEndOf="@id/ivCategoryImage"
-                app:layout_constraintEnd_toStartOf="@id/ivRemove"
-                app:layout_constraintTop_toBottomOf="@id/tvItemName"
-                app:layout_constraintBottom_toTopOf="@id/tvItemNote"
-                tools:text="Item Price"/>
-
-            <TextView
-                android:id="@+id/tvItemNote"
-                android:layout_width="@dimen/_0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginBottom="8dp"
-                android:layout_marginEnd="8dp"
-                android:textAppearance="@style/TextAppearance.MaterialComponents.Body2"
-                android:textSize="12sp"
-                app:layout_constraintStart_toEndOf="@id/ivCategoryImage"
-                app:layout_constraintEnd_toStartOf="@id/ivRemove"
-                app:layout_constraintTop_toBottomOf="@id/tvItemPrice"
-                app:layout_constraintBottom_toTopOf="@id/mcvLinkPreview"
-                tools:visibility="visible"
-                tools:text="Item Note"/>
-
-            <ImageView
-                android:id="@+id/ivRemove"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:src="@drawable/ic_close"
-                app:tint="@color/design_default_color_error"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="@id/tvItemName"/>
-
-            <include
-                android:id="@+id/mcvLinkPreview"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_margin="8dp"
-                layout="@layout/layout_rich_url_preview_list"
-                app:layout_constraintTop_toBottomOf="@id/tvItemNote"
-                app:layout_constraintBottom_toBottomOf="parent"/>
-
-        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
 </com.google.android.material.card.MaterialCardView>

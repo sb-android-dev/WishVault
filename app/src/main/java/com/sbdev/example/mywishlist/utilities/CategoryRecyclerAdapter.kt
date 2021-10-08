@@ -6,7 +6,7 @@ import android.view.ViewGroup
 import android.widget.CompoundButton
 import androidx.recyclerview.widget.RecyclerView
 import com.sbdev.example.mywishlist.R
-import com.sbdev.example.mywishlist.data.db.entities.CategoryItem
+import com.sbdev.example.mywishlist.domain.model.CategoryItem
 import com.sbdev.example.mywishlist.databinding.RecyclerCategoryListBinding
 import java.util.*
 

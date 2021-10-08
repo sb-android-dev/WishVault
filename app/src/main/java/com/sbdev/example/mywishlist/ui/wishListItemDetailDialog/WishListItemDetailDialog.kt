@@ -13,13 +13,16 @@ import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.target.Target
 import com.sbdev.example.mywishlist.R
-import com.sbdev.example.mywishlist.data.db.WishListItemWithCategory
+import com.sbdev.example.mywishlist.domain.model.WishListItemWithCategory
 import com.sbdev.example.mywishlist.databinding.DialogWishListItemDetailBinding
+import com.sbdev.example.mywishlist.ui.wishList.WishListEvent
 import com.sbdev.example.mywishlist.ui.wishList.WishListViewModel
 import io.github.ponnamkarthik.richlinkpreview.MetaData
 import io.github.ponnamkarthik.richlinkpreview.ResponseListener
 import io.github.ponnamkarthik.richlinkpreview.RichPreview
+import kotlinx.coroutines.runBlocking
 import java.text.DecimalFormat
+
 
 class WishListItemDetailDialog(private val viewModel: WishListViewModel, private val itemId: Int) :
     DialogFragment() {
@@ -57,8 +60,9 @@ class WishListItemDetailDialog(private val viewModel: WishListViewModel, private
     ): View {
         val binding = DialogWishListItemDetailBinding.inflate(layoutInflater)
 
-        viewModel.getWishListItem(itemId).observe(requireActivity(), {
-            item = it
+        runBlocking {
+            val wishListItemWithCategory = viewModel.getWishListItem(itemId)
+            item = wishListItemWithCategory!!
             binding.etItemName.setText(item.wishListItem.name)
             binding.etItemPrice.setText(
                 String.format(
@@ -66,13 +70,29 @@ class WishListItemDetailDialog(private val viewModel: WishListViewModel, private
                     DecimalFormat("##,##,##,###.##").format(item.wishListItem.price)
                 )
             )
-            binding.etItemCategory.setText(item.categoryItem.name)
+            binding.etItemCategory.setText(item.categoryItem.name.uppercase())
             binding.etItemLink.setText(item.wishListItem.link)
             binding.etItemNote.setText(item.wishListItem.note)
 
             if (item.wishListItem.link.isNotEmpty())
                 richPreview.getPreview(item.wishListItem.link)
-        })
+        }
+//        viewModel.getWishListItem(itemId).observe(requireActivity(), {
+//            item = it
+//            binding.etItemName.setText(item.wishListItem.name)
+//            binding.etItemPrice.setText(
+//                String.format(
+//                    "\u20B9%s",
+//                    DecimalFormat("##,##,##,###.##").format(item.wishListItem.price)
+//                )
+//            )
+//            binding.etItemCategory.setText(item.categoryItem.name)
+//            binding.etItemLink.setText(item.wishListItem.link)
+//            binding.etItemNote.setText(item.wishListItem.note)
+//
+//            if (item.wishListItem.link.isNotEmpty())
+//                richPreview.getPreview(item.wishListItem.link)
+//        })
 
         richPreview = RichPreview(object : ResponseListener {
             override fun onData(metaData: MetaData?) {
@@ -153,7 +173,7 @@ class WishListItemDetailDialog(private val viewModel: WishListViewModel, private
 
 
         binding.btnBought.setOnClickListener {
-            viewModel.delete(item.wishListItem)
+            viewModel.onEvent(WishListEvent.DeleteWishItem(item.wishListItem))
             dismiss()
         }
 

@@ -7,57 +7,57 @@ import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.snackbar.Snackbar
 import com.sbdev.example.mywishlist.R
-import com.sbdev.example.mywishlist.data.db.entities.WishListItem
 import com.sbdev.example.mywishlist.databinding.ActivityMainBinding
+import com.sbdev.example.mywishlist.domain.model.WishListItem
+import com.sbdev.example.mywishlist.domain.util.WishListFilter
 import com.sbdev.example.mywishlist.ui.addWishListItemDialog.AddWishListItemDialog
 import com.sbdev.example.mywishlist.ui.filterItemDialog.FilterItemDialog
 import com.sbdev.example.mywishlist.ui.wishListItemDetailDialog.WishListItemDetailDialog
 import com.sbdev.example.mywishlist.utilities.SpaceItemDecoration
 import com.sbdev.example.mywishlist.utilities.WishListItemAdapter
 import com.sbdev.example.mywishlist.utilities.WishListItemListener
-import org.kodein.di.KodeinAware
-import org.kodein.di.android.closestKodein
-import org.kodein.di.android.kodein
-import org.kodein.di.generic.instance
+import dagger.hilt.android.AndroidEntryPoint
 import java.text.DecimalFormat
 
-class MainActivity : AppCompatActivity(), KodeinAware {
-
-    override val kodein by closestKodein()
-    private val factory: WishListViewModelFactory by instance()
+@AndroidEntryPoint
+class MainActivity : AppCompatActivity(){
 
     companion object{
         const val TAG = "main_activity"
     }
 
+    private lateinit var viewModel: WishListViewModel
+    private lateinit var binding: ActivityMainBinding
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setTheme(R.style.Theme_MyWishList)
-        val binding = ActivityMainBinding.inflate(layoutInflater)
+        binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val viewModel = ViewModelProvider(this, factory).get(WishListViewModel::class.java)
-
-        val ribbonColors = arrayOf(
-            R.color.pink, R.color.deep_purple, R.color.blue, R.color.cyan,
-            R.color.green, R.color.lime, R.color.amber, R.color.deep_orange,
-            R.color.brown
-        )
+        viewModel = ViewModelProvider(this).get(WishListViewModel::class.java)
 
         binding.rvWishList.setEmptyView(binding.clEmptyState)
-        val adapter = WishListItemAdapter(this, object: WishListItemListener{
+        binding.rvWishList.layoutManager = LinearLayoutManager(this)
+        val adapter = WishListItemAdapter(this, object: WishListItemListener {
             override fun onClick(item: WishListItem) {
                 val dialog = WishListItemDetailDialog(viewModel, item.id!!)
                 dialog.show(supportFragmentManager, WishListItemDetailDialog.TAG)
             }
 
             override fun onRemove(item: WishListItem) {
-                viewModel.delete(item)
+                viewModel.onEvent(WishListEvent.DeleteWishItem(item))
+                Snackbar.make(binding.fabAdd, "Item deleted", Snackbar.LENGTH_SHORT)
+                    .setAnchorView(binding.fabAdd)
+                    .setAction("Undo") {
+                        viewModel.onEvent(WishListEvent.RestoreItem)
+                    }
+                    .show()
             }
 
-        }, ribbonColors)
-        binding.rvWishList.layoutManager = LinearLayoutManager(this)
+        })
         binding.rvWishList.addItemDecoration(
             SpaceItemDecoration(
                 this,
@@ -67,30 +67,13 @@ class MainActivity : AppCompatActivity(), KodeinAware {
             )
         )
         binding.rvWishList.adapter = adapter
-
-        viewModel.getFilteredWishList().observe(this, {
-            Log.e(TAG, "onCreate: filteredList -> " + it.size)
-            adapter.addWishListItems(it)
-            binding.tvTotalAmount.text = String.format(
-                "\u20B9%s",
-                DecimalFormat("##,##,##,###.##").format(adapter.getTotalAmount())
-            )
-        })
-
-        viewModel.categories.observe(this, {
-            Log.e(TAG, "onCreate: $it")
-        })
+        subscribeUi(adapter)
 
         binding.fabAdd.setOnClickListener {
-            if (viewModel.categories.value != null) {
-                val dialog = AddWishListItemDialog(viewModel.categories.value!!,
-                    object : AddDialogListener {
-                        override fun onAddButtonClicked(item: WishListItem) {
-                            viewModel.upsert(item)
-                        }
-                    })
+//            if (viewModel.categories.value != null) {
+                val dialog = AddWishListItemDialog()
                 dialog.show(supportFragmentManager, AddWishListItemDialog.TAG)
-            }
+//            }
         }
 
         binding.etSearch.addTextChangedListener(object : TextWatcher {
@@ -112,28 +95,43 @@ class MainActivity : AppCompatActivity(), KodeinAware {
             }
 
             override fun afterTextChanged(s: Editable?) {
-                adapter.filterBySearch(s.toString())
-                binding.tvTotalAmount.text = String.format(
-                    "\u20B9%s",
-                    DecimalFormat("##,##,##,###.##").format(adapter.getTotalAmount())
-                )
+                viewModel.filterCriteria.value = WishListFilter(s.toString(), emptyArray())
+//                adapter.filterBySearch(s.toString())
+//                binding.tvTotalAmount.text = String.format(
+//                    "\u20B9%s",
+//                    DecimalFormat("##,##,##,###.##").format(adapter.getTotalAmount())
+//                )
             }
 
         })
 
         binding.ivFilter.setOnClickListener {
-            val dialog = FilterItemDialog(viewModel.categoryIds.value, object : FilterItemListener {
+            val dialog = FilterItemDialog(viewModel.filterCriteria.value.categoryIds, object : FilterItemListener {
                 override fun onApplyFilter(categoryIds: Array<Long>) {
-                    viewModel.categoryIds.value = categoryIds
                     binding.etSearch.text?.clear()
+                    viewModel.filterCriteria.value = WishListFilter(binding.etSearch.text.toString(), categoryIds)
                 }
 
                 override fun onClearFilter() {
-                    viewModel.categoryIds.value = emptyArray()
                     binding.etSearch.text?.clear()
+                    viewModel.filterCriteria.value = WishListFilter(binding.etSearch.text.toString(), emptyArray())
                 }
             })
             dialog.show(supportFragmentManager, FilterItemDialog.TAG)
+        }
+    }
+
+    private fun subscribeUi(adapter: WishListItemAdapter){
+        viewModel.wishListItems.observe(this) { wishList ->
+            Log.d(TAG, "subscribeUi: ${wishList.size}")
+
+            adapter.submitList(wishList, Runnable {
+                binding.rvWishList.invalidateItemDecorations()
+                binding.tvTotalAmount.text = String.format(
+                    "\u20B9%s",
+                    DecimalFormat("##,##,##,###.##").format(adapter.getTotalAmount())
+                )
+            })
         }
     }
 

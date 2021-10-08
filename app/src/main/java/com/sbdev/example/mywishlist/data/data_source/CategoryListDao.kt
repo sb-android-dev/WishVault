@@ -1,8 +1,9 @@
-package com.sbdev.example.mywishlist.data.db
+package com.sbdev.example.mywishlist.data.data_source
 
 import androidx.lifecycle.LiveData
 import androidx.room.*
-import com.sbdev.example.mywishlist.data.db.entities.CategoryItem
+import com.sbdev.example.mywishlist.domain.model.CategoryItem
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CategoryListDao {
@@ -17,6 +18,6 @@ interface CategoryListDao {
     suspend fun delete(item: CategoryItem)
 
     @Query("SELECT * FROM category_items")
-    fun getCategoryList(): LiveData<List<CategoryItem>>
+    fun getCategoryList(): Flow<List<CategoryItem>>
 
 }

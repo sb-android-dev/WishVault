@@ -8,16 +8,35 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 
-    <color name="surface_bg_color">#f1f3f9</color>
+    <color name="surface_bg_color">#d8dfdb</color>
     <color name="appbar_bg_color">#ffffff</color>
 
-    <color name="pink">#F06292</color>
-    <color name="deep_purple">#B39DDB</color>
-    <color name="blue">#90CAF9</color>
-    <color name="cyan">#80DEEA</color>
-    <color name="green">#A5D6A7</color>
-    <color name="lime">#E6EE9C</color>
-    <color name="amber">#FFE082</color>
-    <color name="deep_orange">#FFAB91</color>
-    <color name="brown">#A1887F</color>
+    <color name="textColor">#000000</color>
+
+    <color name="pink">#f288ab</color>
+    <color name="pink_surface">#e9dde1</color>
+
+    <color name="deep_purple">#ad88f2</color>
+    <color name="deep_purple_surface">#e1dde9</color>
+
+    <color name="blue">#88c2f2</color>
+    <color name="blue_surface">#dde4e9</color>
+
+    <color name="cyan">#88e5f2</color>
+    <color name="cyan_surface">#dde7e9</color>
+
+    <color name="green">#88f28b</color>
+    <color name="green_surface">#dde9dd</color>
+
+    <color name="lime">#e7f288</color>
+    <color name="lime_surface">#e8e9dd</color>
+
+    <color name="amber">#f2d788</color>
+    <color name="amber_surface">#e9e6dd</color>
+
+    <color name="deep_orange">#f2a088</color>
+    <color name="deep_orange_surface">#e9e0dd</color>
+
+    <color name="brown">#f28888</color>
+    <color name="brown_surface">#e9dddd</color>
 </resources>

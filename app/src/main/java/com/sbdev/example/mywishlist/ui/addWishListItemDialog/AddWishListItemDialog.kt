@@ -2,6 +2,8 @@ package com.sbdev.example.mywishlist.ui.addWishListItemDialog
 
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -15,23 +17,21 @@ import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.target.Target
 import com.sbdev.example.mywishlist.R
-import com.sbdev.example.mywishlist.data.db.entities.CategoryItem
-import com.sbdev.example.mywishlist.data.db.entities.WishListItem
+import com.sbdev.example.mywishlist.domain.model.CategoryItem
+import com.sbdev.example.mywishlist.domain.model.WishListItem
 import com.sbdev.example.mywishlist.databinding.DialogAddWishListItemBinding
-import com.sbdev.example.mywishlist.ui.wishList.AddDialogListener
 import com.sbdev.example.mywishlist.utilities.CategorySpinnerAdapter
 import io.github.ponnamkarthik.richlinkpreview.*
 
-class AddWishListItemDialog(
-    private val categoryList: List<CategoryItem>,
-    private val listener: AddDialogListener
-) : DialogFragment() {
+class AddWishListItemDialog : DialogFragment() {
 
     private lateinit var richPreview: RichPreview
 
     companion object {
         const val TAG = "add_wish_list_item_dialog"
     }
+
+    lateinit var viewModel: AddWishListItemViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,10 +58,11 @@ class AddWishListItemDialog(
     ): View {
         val binding = DialogAddWishListItemBinding.inflate(layoutInflater)
 
-        val viewModel = ViewModelProvider(this).get(AddWishListItemViewModel::class.java)
+        viewModel = ViewModelProvider(requireActivity()).get(AddWishListItemViewModel::class.java)
 
-        val adapter = CategorySpinnerAdapter(requireContext(), categoryList)
+        val adapter = CategorySpinnerAdapter(requireContext(), listOf())
         binding.spnCategory.adapter = adapter
+        subscribeUi(adapter)
 
         binding.spnCategory.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
@@ -156,7 +157,7 @@ class AddWishListItemDialog(
         })
 
         binding.etItemLink.onFocusChangeListener =
-            View.OnFocusChangeListener { _view, isHaveFocus ->
+            View.OnFocusChangeListener { _, isHaveFocus ->
                 if (!isHaveFocus) {
                     if (binding.etItemLink.text.toString().isNotEmpty())
                         richPreview.getPreview(binding.etItemLink.text.toString())
@@ -182,9 +183,17 @@ class AddWishListItemDialog(
                 return@setOnClickListener
             }
 
-            val item = WishListItem(name, price.toDouble(), viewModel.categoryId, note, link)
-            listener.onAddButtonClicked(item)
-            dismiss()
+            val item = WishListItem(
+                name = name,
+                price = price.toDouble(),
+                categoryId = viewModel.categoryId,
+                note = note,
+                link = link
+            )
+            viewModel.onEvent(AddWishListItemEvent.AddWishListItem(item))
+//            listener.onAddButtonClicked(item)
+            Handler(Looper.getMainLooper()).postDelayed(Runnable { dismiss() }, 500)
+//            dismiss()
         }
 
         binding.btnCancel.setOnClickListener {
@@ -192,6 +201,12 @@ class AddWishListItemDialog(
         }
 
         return binding.root
+    }
+
+    private fun subscribeUi(adapter: CategorySpinnerAdapter){
+        viewModel.categories.observe(this) { categories ->
+            adapter.setList(categories)
+        }
     }
 
 }

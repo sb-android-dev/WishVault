@@ -1,34 +1,67 @@
 package com.sbdev.example.mywishlist.ui.wishList
 
-import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.Transformations
-import androidx.lifecycle.ViewModel
-import com.sbdev.example.mywishlist.data.db.entities.WishListItem
-import com.sbdev.example.mywishlist.data.repositories.WishListRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.*
+import com.sbdev.example.mywishlist.domain.model.WishListItem
+import com.sbdev.example.mywishlist.domain.model.WishListItemWithCategory
+import com.sbdev.example.mywishlist.domain.use_case.WishListUseCases
+import com.sbdev.example.mywishlist.domain.util.WishListFilter
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
-class WishListViewModel(private val repository: WishListRepository) : ViewModel() {
+@ExperimentalCoroutinesApi
+@HiltViewModel
+class WishListViewModel @Inject constructor(
+    private val useCases: WishListUseCases
+) : ViewModel() {
 
-    val categories = repository.getCategoryList()
+    val categoryIds = MutableStateFlow<Array<Long>>(emptyArray())
+    val searchText = MutableStateFlow<String>("")
 
-    val categoryIds = MutableLiveData<Array<Long>>(emptyArray())
+    val filterCriteria = MutableStateFlow<WishListFilter>(WishListFilter())
 
-    fun upsert(item: WishListItem) = CoroutineScope(Dispatchers.Main).launch {
-        repository.upsert(item)
+    private var recentlyDeletedItem: WishListItem? = null
+
+//    val wishListItems: LiveData<List<WishListItemWithCategory>> = categoryIds.flatMapLatest {
+//        useCases.getItems(it)
+//    }.asLiveData()
+
+
+    val wishListItems: LiveData<List<WishListItemWithCategory>> = filterCriteria.flatMapLatest {
+        useCases.getItems(it)
+    }.asLiveData()
+
+
+//    init {
+//        useCases.getItems(WishListFilter())
+//    }
+
+    fun onEvent(event: WishListEvent){
+        when(event){
+            is WishListEvent.DeleteWishItem -> {
+                viewModelScope.launch {
+                    useCases.deleteItem(event.item)
+                    recentlyDeletedItem = event.item
+                }
+            }
+            is WishListEvent.RestoreItem -> {
+                viewModelScope.launch {
+                    useCases.addItem(recentlyDeletedItem ?: return@launch)
+                    recentlyDeletedItem = null
+                }
+            }
+        }
     }
 
-    fun delete(item: WishListItem) = CoroutineScope(Dispatchers.Main).launch {
-        repository.delete(item)
-    }
+    suspend fun getWishListItem(id: Int): WishListItemWithCategory? = useCases.getItem(id)
 
-    fun getFilteredWishList() = Transformations.switchMap(categoryIds) {
-        if (it.isNotEmpty())
-            repository.getFilteredWishList(it)
-        else
-            repository.getWishList()
-    }
 
-    fun getWishListItem(id: Int) = repository.getWishListItem(id)
+//    private fun getItems(categoryIds: Array<Long>) {
+//        getItemsJob?.cancel()
+//        getItemsJob = useCases.getItems(categoryIds)
+//            .launchIn(viewModelScope)
+//    }
 }
+

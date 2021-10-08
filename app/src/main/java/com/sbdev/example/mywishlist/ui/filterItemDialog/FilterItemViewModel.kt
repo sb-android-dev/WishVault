@@ -1,10 +1,20 @@
 package com.sbdev.example.mywishlist.ui.filterItemDialog
 
+import androidx.lifecycle.LiveData
 import androidx.lifecycle.ViewModel
-import com.sbdev.example.mywishlist.data.repositories.WishListRepository
+import androidx.lifecycle.asLiveData
+import com.sbdev.example.mywishlist.data.repositories.CategoryRepositoryImpl
+import com.sbdev.example.mywishlist.data.repositories.WishListRepositoryImpl
+import com.sbdev.example.mywishlist.domain.model.CategoryItem
+import com.sbdev.example.mywishlist.domain.use_case.CategoryUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 
-class FilterItemViewModel(private val repository: WishListRepository): ViewModel() {
+@HiltViewModel
+class FilterItemViewModel @Inject constructor(
+    private val useCase: CategoryUseCase
+) : ViewModel() {
 
-    val categories = repository.getCategoryList()
+    val categories: LiveData<List<CategoryItem>> = useCase.getCategories().asLiveData()
 
 }

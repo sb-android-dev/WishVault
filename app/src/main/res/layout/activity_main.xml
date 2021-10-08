@@ -32,7 +32,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="16dp"
                     android:background="@android:color/transparent"
-                    android:hint="Search"
+                    android:hint="@string/search"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toStartOf="@id/ivFilter"
                     app:layout_constraintStart_toStartOf="parent"
@@ -49,13 +49,14 @@
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
+                    android:contentDescription="@string/filter_list"
                     app:tint="?attr/editTextColor" />
             </androidx.constraintlayout.widget.ConstraintLayout>
 
         </androidx.appcompat.widget.Toolbar>
     </com.google.android.material.appbar.AppBarLayout>
 
-    <com.sbdev.example.stockmanager.utilities.RecyclerViewWithEmptyView
+    <com.sbdev.example.mywishlist.utilities.RecyclerViewWithEmptyView
         android:id="@+id/rvWishList"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -63,8 +64,10 @@
         app:layout_constraintLeft_toLeftOf="parent"
         app:layout_constraintRight_toRightOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        tools:listitem="@layout/recycler_wish_list_item"
-        android:fitsSystemWindows="true"/>
+        android:overScrollMode="never"
+        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+        android:orientation="vertical"
+        tools:listitem="@layout/recycler_wish_list_item"/>
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/clEmptyState"
@@ -79,7 +82,8 @@
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"/>
+            app:layout_constraintEnd_toEndOf="parent"
+            tools:ignore="ContentDescription" />
 
         <TextView
             android:id="@+id/tvEmptyState"
@@ -98,7 +102,7 @@
         android:id="@+id/fabAdd"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:contentDescription="Add Item"
+        android:contentDescription="@string/add_item"
         android:src="@drawable/ic_add"
         app:layout_anchor="@id/bottomAppBar" />
 
@@ -122,22 +126,8 @@
                 android:id="@+id/tvTotalAmount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:textAppearance="@style/TextAppearance.MaterialComponents.Headline6"
                 tools:text="\u20B910,000" />
-
-            <!--            <ImageView-->
-            <!--                android:id="@+id/ivFilter"-->
-            <!--                android:layout_width="35dp"-->
-            <!--                android:layout_height="35dp"-->
-            <!--                android:layout_weight="0"-->
-            <!--                android:layout_marginStart="15dp"-->
-            <!--                android:layout_marginEnd="15dp"-->
-            <!--                android:src="@drawable/ic_filter"-->
-            <!--                app:tint="@color/black"-->
-            <!--                android:clickable="true"-->
-            <!--                android:focusable="true"-->
-            <!--                android:background="?selectableItemBackgroundBorderless"/>-->
 
         </LinearLayout>
 
