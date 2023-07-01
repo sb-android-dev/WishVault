@@ -1,8 +1,7 @@
 package com.sbdev.example.mywishlist.domain.repository
 
-import com.sbdev.example.mywishlist.domain.model.WishListItemWithCategory
-import com.sbdev.example.mywishlist.domain.model.CategoryItem
 import com.sbdev.example.mywishlist.domain.model.WishListItem
+import com.sbdev.example.mywishlist.domain.model.WishListItemWithCategory
 import kotlinx.coroutines.flow.Flow
 
 interface WishListRepository {

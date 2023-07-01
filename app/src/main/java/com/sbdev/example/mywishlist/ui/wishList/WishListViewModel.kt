@@ -18,9 +18,9 @@ class WishListViewModel @Inject constructor(
 ) : ViewModel() {
 
     val categoryIds = MutableStateFlow<Array<Long>>(emptyArray())
-    val searchText = MutableStateFlow<String>("")
+    val searchText = MutableStateFlow("")
 
-    val filterCriteria = MutableStateFlow<WishListFilter>(WishListFilter())
+    val filterCriteria = MutableStateFlow(WishListFilter())
 
     private var recentlyDeletedItem: WishListItem? = null
 

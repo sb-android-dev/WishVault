@@ -21,7 +21,9 @@ import com.sbdev.example.mywishlist.domain.model.CategoryItem
 import com.sbdev.example.mywishlist.domain.model.WishListItem
 import com.sbdev.example.mywishlist.databinding.DialogAddWishListItemBinding
 import com.sbdev.example.mywishlist.utilities.CategorySpinnerAdapter
-import io.github.ponnamkarthik.richlinkpreview.*
+import com.sbdev.project.richlinkpreview.MetaData
+import com.sbdev.project.richlinkpreview.ResponseListener
+import com.sbdev.project.richlinkpreview.RichPreview
 
 class AddWishListItemDialog : DialogFragment() {
 
@@ -58,7 +60,7 @@ class AddWishListItemDialog : DialogFragment() {
     ): View {
         val binding = DialogAddWishListItemBinding.inflate(layoutInflater)
 
-        viewModel = ViewModelProvider(requireActivity()).get(AddWishListItemViewModel::class.java)
+        viewModel = ViewModelProvider(requireActivity())[AddWishListItemViewModel::class.java]
 
         val adapter = CategorySpinnerAdapter(requireContext(), listOf())
         binding.spnCategory.adapter = adapter
@@ -80,78 +82,76 @@ class AddWishListItemDialog : DialogFragment() {
             }
         }
 
-        richPreview = RichPreview(object: ResponseListener{
-            override fun onData(metaData: MetaData?) {
-                if (metaData != null) {
-                    binding.mcvLinkPreview.mcvLinkPreview.visibility = View.VISIBLE
-                    Log.d("AddWishListItem", "onData: favicon: ${metaData.favicon}")
-                    if(metaData.favicon != null){
-                        Glide.with(requireContext()).load(metaData.favicon)
-                            .listener(object: RequestListener<Drawable>{
-                                override fun onLoadFailed(
-                                    e: GlideException?,
-                                    model: Any?,
-                                    target: Target<Drawable>?,
-                                    isFirstResource: Boolean
-                                ): Boolean {
-                                    binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.GONE
-                                    return true
-                                }
+        richPreview = RichPreview(object: ResponseListener {
+            override fun onData(metaData: MetaData) {
+                binding.mcvLinkPreview.mcvLinkPreview.visibility = View.VISIBLE
+                Log.d("AddWishListItem", "onData: favicon: ${metaData.favicon}")
+                if(metaData.favicon.isNotBlank()){
+                    Glide.with(requireContext()).load(metaData.favicon)
+                        .listener(object: RequestListener<Drawable>{
+                            override fun onLoadFailed(
+                                e: GlideException?,
+                                model: Any?,
+                                target: Target<Drawable>?,
+                                isFirstResource: Boolean
+                            ): Boolean {
+                                binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.GONE
+                                return true
+                            }
 
-                                override fun onResourceReady(
-                                    resource: Drawable?,
-                                    model: Any?,
-                                    target: Target<Drawable>?,
-                                    dataSource: DataSource?,
-                                    isFirstResource: Boolean
-                                ): Boolean {
-                                    return true
-                                }
+                            override fun onResourceReady(
+                                resource: Drawable?,
+                                model: Any?,
+                                target: Target<Drawable>?,
+                                dataSource: DataSource?,
+                                isFirstResource: Boolean
+                            ): Boolean {
+                                return true
+                            }
 
-                            })
-                            .into(binding.mcvLinkPreview.ivPreviewFavicon)
-                        binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.VISIBLE
-                    } else {
-                        binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.GONE
-                    }
-                    Log.d("AddWishListItem", "onData: image: ${metaData.imageurl}")
-                    if(metaData.imageurl != null) {
-                        Glide.with(requireContext()).load(metaData.imageurl)
-                            .listener(object: RequestListener<Drawable> {
-                                override fun onLoadFailed(
-                                    e: GlideException?,
-                                    model: Any?,
-                                    target: Target<Drawable>?,
-                                    isFirstResource: Boolean
-                                ): Boolean {
-                                    binding.mcvLinkPreview.ivPreviewImage.visibility = View.GONE
-                                    return true
-                                }
-
-                                override fun onResourceReady(
-                                    resource: Drawable?,
-                                    model: Any?,
-                                    target: Target<Drawable>?,
-                                    dataSource: DataSource?,
-                                    isFirstResource: Boolean
-                                ): Boolean {
-                                    return true
-                                }
-
-                            })
-                            .into(binding.mcvLinkPreview.ivPreviewImage)
-                        binding.mcvLinkPreview.ivPreviewImage.visibility = View.VISIBLE
-                    } else {
-                        binding.mcvLinkPreview.ivPreviewImage.visibility = View.GONE
-                    }
-                    binding.mcvLinkPreview.tvPreviewWebsite.text = metaData.sitename
-                    binding.mcvLinkPreview.tvPreviewTitle.text = metaData.title
-                    binding.mcvLinkPreview.tvPreviewDescription.text = metaData.description
+                        })
+                        .into(binding.mcvLinkPreview.ivPreviewFavicon)
+                    binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.VISIBLE
+                } else {
+                    binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.GONE
                 }
+                Log.d("AddWishListItem", "onData: image: ${metaData.imageUrl}")
+                if(metaData.imageUrl.isNotBlank()) {
+                    Glide.with(requireContext()).load(metaData.imageUrl)
+                        .listener(object: RequestListener<Drawable> {
+                            override fun onLoadFailed(
+                                e: GlideException?,
+                                model: Any?,
+                                target: Target<Drawable>?,
+                                isFirstResource: Boolean
+                            ): Boolean {
+                                binding.mcvLinkPreview.ivPreviewImage.visibility = View.GONE
+                                return true
+                            }
+
+                            override fun onResourceReady(
+                                resource: Drawable?,
+                                model: Any?,
+                                target: Target<Drawable>?,
+                                dataSource: DataSource?,
+                                isFirstResource: Boolean
+                            ): Boolean {
+                                return true
+                            }
+
+                        })
+                        .into(binding.mcvLinkPreview.ivPreviewImage)
+                    binding.mcvLinkPreview.ivPreviewImage.visibility = View.VISIBLE
+                } else {
+                    binding.mcvLinkPreview.ivPreviewImage.visibility = View.GONE
+                }
+                binding.mcvLinkPreview.tvPreviewWebsite.text = metaData.siteName
+                binding.mcvLinkPreview.tvPreviewTitle.text = metaData.title
+                binding.mcvLinkPreview.tvPreviewDescription.text = metaData.description
             }
 
-            override fun onError(e: java.lang.Exception?) {
-                Log.e("AddWishListItem", "onError: " + e?.localizedMessage)
+            override fun onError(e: Exception) {
+                Log.e("AddWishListItem", "onError: ${e.localizedMessage}")
             }
 
         })
@@ -192,7 +192,7 @@ class AddWishListItemDialog : DialogFragment() {
             )
             viewModel.onEvent(AddWishListItemEvent.AddWishListItem(item))
 //            listener.onAddButtonClicked(item)
-            Handler(Looper.getMainLooper()).postDelayed(Runnable { dismiss() }, 500)
+            Handler(Looper.getMainLooper()).postDelayed({ dismiss() }, 500)
 //            dismiss()
         }
 

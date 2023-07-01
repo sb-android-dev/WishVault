@@ -3,12 +3,11 @@ package com.sbdev.example.mywishlist.utilities
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import android.widget.CompoundButton
 import androidx.recyclerview.widget.RecyclerView
 import com.sbdev.example.mywishlist.R
-import com.sbdev.example.mywishlist.domain.model.CategoryItem
 import com.sbdev.example.mywishlist.databinding.RecyclerCategoryListBinding
-import java.util.*
+import com.sbdev.example.mywishlist.domain.model.CategoryItem
+import java.util.Locale
 
 public class CategoryRecyclerAdapter(
     val context: Context,
@@ -54,14 +53,9 @@ public class CategoryRecyclerAdapter(
 
             binding.cbSelect.isChecked = item.isSelected
 
-            binding.cbSelect.setOnCheckedChangeListener(object :CompoundButton.OnCheckedChangeListener{
-                override fun onCheckedChanged(
-                    buttonView: CompoundButton?,
-                    isChecked: Boolean
-                ) {
-                    item.isSelected = isChecked
-                }
-            })
+            binding.cbSelect.setOnCheckedChangeListener { buttonView, isChecked ->
+                item.isSelected = isChecked
+            }
         }
     }
 

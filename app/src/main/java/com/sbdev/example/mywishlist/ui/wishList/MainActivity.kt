@@ -19,6 +19,7 @@ import com.sbdev.example.mywishlist.utilities.SpaceItemDecoration
 import com.sbdev.example.mywishlist.utilities.WishListItemAdapter
 import com.sbdev.example.mywishlist.utilities.WishListItemListener
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import java.text.DecimalFormat
 
 @AndroidEntryPoint
@@ -31,13 +32,14 @@ class MainActivity : AppCompatActivity(){
     private lateinit var viewModel: WishListViewModel
     private lateinit var binding: ActivityMainBinding
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setTheme(R.style.Theme_MyWishList)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        viewModel = ViewModelProvider(this).get(WishListViewModel::class.java)
+        viewModel = ViewModelProvider(this)[WishListViewModel::class.java]
 
         binding.rvWishList.setEmptyView(binding.clEmptyState)
         binding.rvWishList.layoutManager = LinearLayoutManager(this)

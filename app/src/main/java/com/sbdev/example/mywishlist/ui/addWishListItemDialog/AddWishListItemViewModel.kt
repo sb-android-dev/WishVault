@@ -15,7 +15,7 @@ import javax.inject.Inject
 @HiltViewModel
 class AddWishListItemViewModel @Inject constructor(
     private val wishListUseCases: WishListUseCases,
-    private val categoryUseCases: CategoryUseCase
+    categoryUseCases: CategoryUseCase
 ): ViewModel() {
 
     var categoryId: Long = 0L

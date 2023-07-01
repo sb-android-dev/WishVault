@@ -3,7 +3,7 @@
 
     <dimen name="_0dp">0dp</dimen>
 
-    <dimen name="item_bottom_offset">8dp</dimen>
+    <dimen name="item_bottom_offset">4dp</dimen>
     <dimen name="recycler_top_offset">64dp</dimen>
     <dimen name="recycler_bottom_offset">96dp</dimen>
 

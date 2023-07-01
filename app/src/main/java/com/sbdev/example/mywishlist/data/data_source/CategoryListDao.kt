@@ -1,6 +1,5 @@
 package com.sbdev.example.mywishlist.data.data_source
 
-import androidx.lifecycle.LiveData
 import androidx.room.*
 import com.sbdev.example.mywishlist.domain.model.CategoryItem
 import kotlinx.coroutines.flow.Flow

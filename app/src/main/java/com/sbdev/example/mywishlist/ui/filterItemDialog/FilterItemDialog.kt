@@ -22,7 +22,7 @@ class FilterItemDialog(
         const val TAG = "filter_item_dialog"
     }
 
-    lateinit var viewModel: FilterItemViewModel
+    private lateinit var viewModel: FilterItemViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,7 +49,7 @@ class FilterItemDialog(
     ): View {
         val binding = DialogFilterItemBinding.inflate(layoutInflater)
 
-        viewModel = ViewModelProvider(requireActivity()).get(FilterItemViewModel::class.java)
+        viewModel = ViewModelProvider(requireActivity())[FilterItemViewModel::class.java]
 
         binding.ivClose.setOnClickListener {
             dismiss()
@@ -67,13 +67,13 @@ class FilterItemDialog(
         )
         binding.rvCategory.adapter = adapter
 
-        viewModel.categories.observe(this, {
+        viewModel.categories.observe(this) {
             for (ci in it) {
                 ci.isSelected = categoryIds!!.contains(ci.id)
             }
             adapter.categories = it
             adapter.notifyDataSetChanged()
-        })
+        }
 
         binding.btnApply.setOnClickListener {
             listener.onApplyFilter(adapter.getSelectedIds())

@@ -1,6 +1,5 @@
 package com.sbdev.example.mywishlist.domain.use_case
 
-import android.location.Criteria
 import com.sbdev.example.mywishlist.domain.model.WishListItemWithCategory
 import com.sbdev.example.mywishlist.domain.repository.WishListRepository
 import com.sbdev.example.mywishlist.domain.util.WishListFilter
