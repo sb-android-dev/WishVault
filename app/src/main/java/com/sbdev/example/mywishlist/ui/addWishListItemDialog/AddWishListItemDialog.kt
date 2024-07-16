@@ -92,7 +92,7 @@ class AddWishListItemDialog : DialogFragment() {
                             override fun onLoadFailed(
                                 e: GlideException?,
                                 model: Any?,
-                                target: Target<Drawable>?,
+                                target: Target<Drawable>,
                                 isFirstResource: Boolean
                             ): Boolean {
                                 binding.mcvLinkPreview.ivPreviewFavicon.visibility = View.GONE
@@ -100,10 +100,10 @@ class AddWishListItemDialog : DialogFragment() {
                             }
 
                             override fun onResourceReady(
-                                resource: Drawable?,
-                                model: Any?,
+                                resource: Drawable,
+                                model: Any,
                                 target: Target<Drawable>?,
-                                dataSource: DataSource?,
+                                dataSource: DataSource,
                                 isFirstResource: Boolean
                             ): Boolean {
                                 return true
@@ -122,7 +122,7 @@ class AddWishListItemDialog : DialogFragment() {
                             override fun onLoadFailed(
                                 e: GlideException?,
                                 model: Any?,
-                                target: Target<Drawable>?,
+                                target: Target<Drawable>,
                                 isFirstResource: Boolean
                             ): Boolean {
                                 binding.mcvLinkPreview.ivPreviewImage.visibility = View.GONE
@@ -130,10 +130,10 @@ class AddWishListItemDialog : DialogFragment() {
                             }
 
                             override fun onResourceReady(
-                                resource: Drawable?,
-                                model: Any?,
+                                resource: Drawable,
+                                model: Any,
                                 target: Target<Drawable>?,
-                                dataSource: DataSource?,
+                                dataSource: DataSource,
                                 isFirstResource: Boolean
                             ): Boolean {
                                 return true
