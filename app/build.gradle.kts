@@ -1,21 +1,21 @@
 plugins {
     id("com.android.application")
     id("kotlin-android")
-    kotlin("kapt")
     id("kotlin-parcelize")
     id("com.google.dagger.hilt.android")
+    id("com.google.devtools.ksp")
 }
 
 android {
     namespace = "com.sbdev.example.mywishlist"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.sbdev.example.mywishlist"
         minSdk = 21
-        targetSdk = 34
-        versionCode = 6
-        versionName = "1.5"
+        targetSdk = 35
+        versionCode = 7
+        versionName = "1.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -38,14 +38,11 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 
 dependencies {
-
-//    def room_version = "2.6.1"
-//    def lifecycle_version = "2.8.3"
-//    def kodein_version = "6.4.0"
 
     implementation(libs.kotlin.stdlib)
     implementation(libs.androidx.coreKtx)
@@ -61,11 +58,9 @@ dependencies {
     implementation(libs.androidx.recyclerview)
 
     implementation(libs.androidx.room.runtime)
-    kapt(libs.androidx.room.compiler)
+    ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.room.ktx)
-//    androidTestImplementation "androidx.room:room-testing:$room_version"
 
-//    implementation "androidx.lifecycle:lifecycle-extensions:$lifecycle_version"
     implementation(libs.lifecycle.livedata)
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.common)
@@ -75,15 +70,12 @@ dependencies {
     implementation(libs.kotlin.coroutines.android)
 
     implementation(libs.jsoup)
-//    implementation 'io.github.ponnamkarthik:richlinkpreview:1.0.9'
     implementation(project(":richlinkpreview"))
 
     implementation(libs.bumptech.glide)
 
     //Dagger - Hilt
     implementation(libs.hilt.android)
-    kapt(libs.hilt.android.compiler)
-//    implementation "androidx.hilt:hilt-lifecycle-viewmodel:1.0.0-alpha03"
-    kapt(libs.androidx.hilt.compiler)
+    ksp(libs.hilt.android.compiler)
 
 }
