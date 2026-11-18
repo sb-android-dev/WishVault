@@ -39,4 +39,6 @@
 
     <color name="brown">#f28888</color>
     <color name="brown_surface">#e9dddd</color>
+
+    <color name="bg_card">#e0f9cc</color>
 </resources>

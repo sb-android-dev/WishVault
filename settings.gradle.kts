@@ -25,4 +25,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "My Wishlist"
 include(":app")
-include(":richlinkpreview")
+//include(":richlinkpreview")

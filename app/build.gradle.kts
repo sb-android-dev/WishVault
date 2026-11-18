@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.androidApplication)
+    id("org.jetbrains.kotlin.android")
     alias(libs.plugins.daggerHiltAndroid)
     alias(libs.plugins.googleDevKsp)
     id("kotlin-parcelize")
@@ -10,12 +11,12 @@ plugins {
 
 configure<ApplicationExtension> {
     namespace = "com.sbdev.example.mywishlist"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.sbdev.example.mywishlist"
-        minSdk = 23
-        targetSdk = 36
+        minSdk = 24
+        targetSdk = 37
         versionCode = 8
         versionName = "1.7"
 
@@ -75,8 +76,7 @@ dependencies {
     implementation(libs.kotlin.coroutines)
     implementation(libs.kotlin.coroutines.android)
 
-    implementation(libs.jsoup)
-    implementation(project(":richlinkpreview"))
+    implementation(libs.sbandroid.richlinkpreview)
 
     implementation(libs.bumptech.glide)
 
