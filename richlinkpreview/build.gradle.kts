@@ -7,10 +7,10 @@ plugins {
 
 configure<LibraryExtension> {
     namespace = "com.sbdev.project.richlinkpreview"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
@@ -57,9 +57,6 @@ dependencies {
     implementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso)
-
-    implementation(libs.jsoup)
-    implementation(libs.squareup.picasso)
 
     implementation(libs.kotlin.coroutines)
     implementation(libs.kotlin.coroutines.android)
