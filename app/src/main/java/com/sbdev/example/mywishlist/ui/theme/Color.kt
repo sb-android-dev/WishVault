@@ -6,11 +6,8 @@ import androidx.compose.ui.graphics.Color
 
 /*
  * Brand color schemes.
- * Light: "Emerald Wishlist" (DESIGN.md). Dark: "Midnight Vault" (DESIGN-night.md).
- * Values are the Material 3 role tokens from those files, one-to-one.
  */
 
-/** Light theme — "Emerald Wishlist". */
 internal val LightColors = lightColorScheme(
     primary = Color(0xFF005344),
     onPrimary = Color(0xFFFFFFFF),
@@ -61,7 +58,6 @@ internal val LightColors = lightColorScheme(
     onTertiaryFixedVariant = Color(0xFF005142),
 )
 
-/** Dark theme — "Midnight Vault". */
 internal val DarkColors = darkColorScheme(
     primary = Color(0xFF4EDEA3),
     onPrimary = Color(0xFF003824),
