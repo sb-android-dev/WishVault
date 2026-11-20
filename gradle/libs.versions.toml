@@ -15,7 +15,7 @@ hiltAndroidx = "1.4.0"
 lifecycle = "2.11.0"
 materialIcons = "1.7.8"
 navigation = "2.9.8"
-richlinkpreview = "1.0.0"
+jsoup = "1.24.1"
 room = "2.8.5"
 serialization = "1.8.1"
 splashscreen = "1.2.0"
@@ -73,7 +73,7 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
-sbandroid-richlinkpreview = { module = "io.github.sb-android-dev:richlinkpreview", version.ref = "richlinkpreview" }
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 
 # Testing
 junit = { module = "junit:junit", version.ref = "junit" }

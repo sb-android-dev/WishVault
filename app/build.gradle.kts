@@ -106,7 +106,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
-    implementation(libs.sbandroid.richlinkpreview)
+    implementation(libs.jsoup)
 
     // Unit tests
     testImplementation(libs.junit)
