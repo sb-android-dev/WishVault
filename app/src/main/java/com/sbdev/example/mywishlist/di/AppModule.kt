@@ -2,15 +2,20 @@ package com.sbdev.example.mywishlist.di
 
 import android.content.Context
 import androidx.room.Room
-import androidx.room.RoomDatabase
-import androidx.sqlite.db.SupportSQLiteDatabase
-import com.sbdev.example.mywishlist.data.data_source.CategoryListDao
-import com.sbdev.example.mywishlist.data.data_source.WishListDatabase
-import com.sbdev.example.mywishlist.data.repositories.CategoryRepositoryImpl
-import com.sbdev.example.mywishlist.data.repositories.WishListRepositoryImpl
+import com.sbdev.example.mywishlist.data.backup.FileBackupRepository
+import com.sbdev.example.mywishlist.data.local.SeedCallback
+import com.sbdev.example.mywishlist.data.local.WishlistDatabase
+import com.sbdev.example.mywishlist.data.preferences.DataStoreSettingsRepository
+import com.sbdev.example.mywishlist.data.repository.Clock
+import com.sbdev.example.mywishlist.data.repository.RoomCategoryRepository
+import com.sbdev.example.mywishlist.data.repository.RoomWishItemRepository
+import com.sbdev.example.mywishlist.data.repository.RoomWishlistRepository
+import com.sbdev.example.mywishlist.domain.repository.BackupRepository
 import com.sbdev.example.mywishlist.domain.repository.CategoryRepository
-import com.sbdev.example.mywishlist.domain.repository.WishListRepository
-import com.sbdev.example.mywishlist.domain.use_case.*
+import com.sbdev.example.mywishlist.domain.repository.SettingsRepository
+import com.sbdev.example.mywishlist.domain.repository.WishItemRepository
+import com.sbdev.example.mywishlist.domain.repository.WishlistRepository
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,9 +23,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import javax.inject.Provider
+import kotlinx.coroutines.SupervisorJob
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ApplicationScope
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -28,61 +37,27 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideWishListDatabase(@ApplicationContext context: Context, daoProvider: Provider<CategoryListDao>): WishListDatabase{
-        return Room.databaseBuilder(
-            context,
-            WishListDatabase::class.java,
-            WishListDatabase.DATABASE_NAME
-        ).addCallback(object : RoomDatabase.Callback() {
-            override fun onCreate(db: SupportSQLiteDatabase) {
-                super.onCreate(db)
-
-                CoroutineScope(Dispatchers.IO).launch {
-                    daoProvider.get().insertAll(WishListDatabase.populateCategories())
-                }
-            }
-        })
-            .addMigrations(WishListDatabase.MIGRATION_1_2)
-            .addMigrations(WishListDatabase.MIGRATION_2_3)
-            .addMigrations(WishListDatabase.MIGRATION_3_4)
-            .addMigrations(WishListDatabase.MIGRATION_4_5)
+    fun provideDatabase(@ApplicationContext context: Context): WishlistDatabase =
+        Room.databaseBuilder(context, WishlistDatabase::class.java, WishlistDatabase.DATABASE_NAME)
+            .addCallback(SeedCallback)
+            .addMigrations(*WishlistDatabase.ALL_MIGRATIONS)
             .build()
-    }
 
     @Provides
-    fun provideCategoryDao(db: WishListDatabase): CategoryListDao{
-        return db.categoryListDao
-    }
+    fun provideClock(): Clock = Clock { System.currentTimeMillis() }
 
     @Provides
     @Singleton
-    fun provideWishListRepository(db: WishListDatabase): WishListRepository{
-        return WishListRepositoryImpl(db.wishListDao)
-    }
+    @ApplicationScope
+    fun provideApplicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+}
 
-    @Provides
-    @Singleton
-    fun provideCategoryRepository(db: WishListDatabase): CategoryRepository{
-        return CategoryRepositoryImpl(db.categoryListDao)
-    }
-
-    @Provides
-    @Singleton
-    fun provideWishListUseCases(repository: WishListRepository): WishListUseCases{
-        return WishListUseCases(
-            getItems = GetItems(repository),
-            getItem = GetItem(repository),
-            addItem = AddItem(repository),
-            deleteItem = DeleteItem(repository)
-        )
-    }
-
-    @Provides
-    @Singleton
-    fun provideCategoryUseCase(repository: CategoryRepository): CategoryUseCase{
-        return CategoryUseCase(
-            getCategories = GetCategories(repository)
-        )
-    }
-
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryModule {
+    @Binds abstract fun bindItems(impl: RoomWishItemRepository): WishItemRepository
+    @Binds abstract fun bindCategories(impl: RoomCategoryRepository): CategoryRepository
+    @Binds abstract fun bindLists(impl: RoomWishlistRepository): WishlistRepository
+    @Binds abstract fun bindSettings(impl: DataStoreSettingsRepository): SettingsRepository
+    @Binds abstract fun bindBackup(impl: FileBackupRepository): BackupRepository
 }

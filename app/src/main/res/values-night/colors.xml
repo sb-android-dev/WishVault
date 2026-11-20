@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <color name="surface_bg_color">#111212</color>
-    <color name="appbar_bg_color">#2D2D2D</color>
-
+    <color name="window_background">#0C1512</color>
 </resources>

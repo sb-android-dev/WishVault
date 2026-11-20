@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android auto-backup and device transfer (API 31+). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="wish_list_db.db" />
+        <include domain="file" path="datastore/" />
+        <include domain="file" path="images/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="wish_list_db.db" />
+        <include domain="file" path="datastore/" />
+        <include domain="file" path="images/" />
+    </device-transfer>
+</data-extraction-rules>

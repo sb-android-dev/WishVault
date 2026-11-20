@@ -1,8 +1,190 @@
 <resources>
     <string name="app_name">My Wishlist</string>
-    <string name="empty_state_message"><b>Looks like you don\'t have any item.</b>\n Add item using below button.</string>
-    <string name="search">Search</string>
-    <string name="filter_list">Filter List</string>
-    <string name="add_item">Add Item</string>
-    <string name="remove_item">Remove Item</string>
+
+    <!-- Common actions -->
+    <string name="action_add_item">Add item</string>
+    <string name="action_add_category">New category</string>
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_ok">OK</string>
+    <string name="action_save">Save</string>
+    <string name="action_share">Share</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_choose_file">Choose file</string>
+    <string name="more_options">More options</string>
+    <string name="current_list">Current list</string>
+
+    <!-- Home -->
+    <string name="action_share_list">Share list</string>
+    <string name="action_switch_list">Switch list</string>
+    <string name="action_manage_lists">Manage lists</string>
+    <string name="search_hint">Search your wishlist</string>
+    <string name="summary_wishlist_total">Wishlist total</string>
+    <string name="summary_counts">%1$d to buy · %2$d purchased (%3$s)</string>
+    <string name="filtered_summary">%1$d shown · %2$s</string>
+    <string name="list_summary">%1$d items · %2$s</string>
+    <string name="status_active">Wishlist</string>
+    <string name="status_purchased">Purchased</string>
+    <string name="status_all">All</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_oldest">Oldest first</string>
+    <string name="sort_price_low">Price: low to high</string>
+    <string name="sort_price_high">Price: high to low</string>
+    <string name="sort_priority">Priority</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_target_date">Target date</string>
+    <string name="empty_title">Your wishlist is empty</string>
+    <string name="empty_message">Tap \"Add item\", or share a product link to My Wishlist from any shopping app.</string>
+    <string name="empty_filtered_title">No matches</string>
+    <string name="empty_filtered_message">Try a different search or clear the category filters.</string>
+    <string name="empty_purchased_title">Nothing purchased yet</string>
+    <string name="empty_purchased_message">Swipe an item to the right to mark it as purchased.</string>
+    <string name="badge_purchased">Purchased</string>
+    <string name="badge_target_price">Target price</string>
+    <string name="due_overdue">Overdue</string>
+    <string name="due_today">Today</string>
+    <string name="due_tomorrow">Tomorrow</string>
+    <string name="due_in_days">In %1$d days</string>
+    <string name="msg_item_deleted">%1$s deleted</string>
+    <string name="msg_marked_purchased">%1$s marked as purchased</string>
+    <string name="msg_moved_back">%1$s moved back to your wishlist</string>
+
+    <!-- Priority -->
+    <string name="priority_low">Low</string>
+    <string name="priority_medium">Medium</string>
+    <string name="priority_high">High</string>
+
+    <!-- Editor -->
+    <string name="title_add_item">Add item</string>
+    <string name="title_edit_item">Edit item</string>
+    <string name="field_name">Name</string>
+    <string name="field_price">Price</string>
+    <string name="field_category">Category</string>
+    <string name="field_priority">Priority</string>
+    <string name="field_link">Product link</string>
+    <string name="field_note">Note</string>
+    <string name="field_list">List</string>
+    <string name="field_target_price">Target price</string>
+    <string name="field_target_date">Target date</string>
+    <string name="field_color">Color</string>
+    <string name="field_icon">Icon</string>
+    <string name="section_tracking">Price &amp; date tracking</string>
+    <string name="link_hint">Tap ✨ to fill in the name and photo from the page</string>
+    <string name="link_fetch_failed">Couldn\'t load details from this link</string>
+    <string name="action_fetch_details">Fetch details from link</string>
+    <string name="target_price_hint">You\'ll see a badge when the price drops to this</string>
+    <string name="target_date_hint">You\'ll get a reminder the day before</string>
+    <string name="error_name">Enter a name</string>
+    <string name="error_price">Enter a valid price</string>
+    <string name="add_photo">Add a photo</string>
+    <string name="item_photo">Item photo</string>
+    <string name="action_gallery">Gallery</string>
+    <string name="action_camera">Camera</string>
+    <string name="action_page_image">Page image</string>
+    <string name="action_remove_photo">Remove photo</string>
+
+    <!-- Detail -->
+    <string name="action_mark_purchased">Mark as purchased</string>
+    <string name="action_move_back_to_wishlist">Move back to wishlist</string>
+    <string name="action_move_to_list">Move to list</string>
+    <string name="action_open_link">Open link</string>
+    <string name="action_update_price">Update price</string>
+    <string name="update_price_message">Log the current price to track how it changes over time.</string>
+    <string name="no_target_price">No target price set</string>
+    <string name="target_price_value">Target %1$s</string>
+    <string name="target_reached">Target reached · %1$s under</string>
+    <string name="target_to_go">%1$s above target</string>
+    <string name="section_price_history">Price history</string>
+    <string name="chart_description">Price history chart with %1$d entries, from %2$s to %3$s</string>
+    <string name="added_on">Added %1$s</string>
+    <string name="purchased_on">Purchased on %1$s</string>
+    <string name="delete_item_title">Delete item?</string>
+    <string name="delete_item_message">\"%1$s\" and its price history will be removed.</string>
+    <string name="msg_moved_to">Moved to %1$s</string>
+
+    <!-- Categories -->
+    <string name="title_categories">Categories</string>
+    <string name="edit_category">Edit category</string>
+    <string name="delete_category_title">Delete %1$s?</string>
+    <string name="delete_category_empty">This category has no items.</string>
+    <string name="move_items_to">Move items to</string>
+    <plurals name="delete_category_move">
+        <item quantity="one">%1$d item will be moved to another category.</item>
+        <item quantity="other">%1$d items will be moved to another category.</item>
+    </plurals>
+    <plurals name="item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+
+    <!-- Lists -->
+    <string name="title_lists">Wishlists</string>
+    <string name="action_new_list">New list</string>
+    <string name="edit_list">Edit list</string>
+    <string name="list_name_hint">e.g. Birthday, Home setup</string>
+    <string name="delete_list_title">Delete %1$s?</string>
+    <string name="delete_list_message">All items in this list will be deleted. This can\'t be undone.</string>
+
+    <!-- Stats -->
+    <string name="title_stats">Insights</string>
+    <string name="all_lists">All lists</string>
+    <string name="stat_wishlist_total">To buy</string>
+    <string name="stat_purchased">Purchased</string>
+    <string name="stat_items">%1$d items</string>
+    <string name="stat_this_month">Spent this month</string>
+    <string name="stat_this_year">Spent this year</string>
+    <string name="stat_average">Average item price</string>
+    <string name="stat_by_category">By category</string>
+    <string name="stat_by_priority">By priority</string>
+    <string name="stat_upcoming">Coming up</string>
+    <string name="stat_at_target">At your target price</string>
+    <string name="stats_empty_title">No data yet</string>
+    <string name="stats_empty_message">Add a few items to see where your money is going.</string>
+
+    <!-- Settings -->
+    <string name="title_settings">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Dynamic color</string>
+    <string name="settings_dynamic_color_desc">Use colors from your wallpaper</string>
+    <string name="settings_currency">Currency</string>
+    <string name="settings_data">Your data</string>
+    <string name="settings_backup">Back up</string>
+    <string name="settings_backup_desc">Save all lists and items to a file</string>
+    <string name="settings_restore">Restore</string>
+    <string name="settings_restore_desc">Replace everything with a backup file</string>
+    <string name="settings_export_csv">Export to spreadsheet</string>
+    <string name="settings_export_csv_desc">Save items as a CSV file</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="restore_confirm_title">Restore from backup?</string>
+    <string name="restore_confirm_message">Your current lists, items and categories will be replaced by the backup. Photos taken in the app aren\'t included in backups.</string>
+    <string name="msg_failed">Something went wrong: %1$s</string>
+    <plurals name="msg_backup_saved">
+        <item quantity="one">Backup saved (%1$d item)</item>
+        <item quantity="other">Backup saved (%1$d items)</item>
+    </plurals>
+    <plurals name="msg_backup_restored">
+        <item quantity="one">Restored %1$d item</item>
+        <item quantity="other">Restored %1$d items</item>
+    </plurals>
+    <plurals name="msg_csv_saved">
+        <item quantity="one">Exported %1$d item</item>
+        <item quantity="other">Exported %1$d items</item>
+    </plurals>
+
+    <!-- Reminders & widget -->
+    <string name="channel_reminders">Target date reminders</string>
+    <string name="channel_reminders_desc">Reminders before an item\'s target date</string>
+    <string name="reminder_today">Your target date is today</string>
+    <string name="reminder_tomorrow">Your target date is tomorrow</string>
+    <string name="reminder_on">Target date: %1$s</string>
+    <string name="widget_description">Your top wishlist items and total</string>
 </resources>

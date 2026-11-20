@@ -1,0 +1,121 @@
+package com.sbdev.example.mywishlist.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.sbdev.example.mywishlist.data.local.SeedCallback
+import com.sbdev.example.mywishlist.data.local.WishlistDatabase
+import com.sbdev.example.mywishlist.data.repository.RoomCategoryRepository
+import com.sbdev.example.mywishlist.data.repository.RoomWishItemRepository
+import com.sbdev.example.mywishlist.data.repository.RoomWishlistRepository
+import com.sbdev.example.mywishlist.domain.model.Category
+import com.sbdev.example.mywishlist.domain.model.WishItem
+import com.sbdev.example.mywishlist.domain.model.Wishlist
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RepositoryTest {
+
+    private lateinit var db: WishlistDatabase
+    private var now = 1_000L
+    private lateinit var items: RoomWishItemRepository
+    private lateinit var categories: RoomCategoryRepository
+    private lateinit var lists: RoomWishlistRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, WishlistDatabase::class.java)
+            .addCallback(SeedCallback)
+            .build()
+        items = RoomWishItemRepository(db) { now }
+        categories = RoomCategoryRepository(db)
+        lists = RoomWishlistRepository(db)
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private suspend fun firstCategory(): Category = categories.observeCategories().first().first()
+
+    @Test
+    fun seedCreatesCategoriesAndDefaultList() = runTest {
+        assertEquals(12, categories.observeCategories().first().size)
+        assertEquals(Wishlist.DEFAULT_ID, lists.observeLists().first().single().wishlist.id)
+    }
+
+    @Test
+    fun priceHistoryRecordsOnlyChanges() = runTest {
+        val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = firstCategory()))
+        val saved = items.getItem(id)!!
+        now = 2_000
+        items.upsert(saved.copy(note = "desk"))       // no price change
+        now = 3_000
+        items.upsert(saved.copy(price = 80.0))        // drop
+        val history = items.observePriceHistory(id).first()
+        assertEquals(listOf(100.0, 80.0), history.map { it.price })
+        assertEquals(1_000L, items.getItem(id)!!.createdAt) // createdAt preserved on update
+    }
+
+    @Test
+    fun deleteAndRestoreKeepsHistory() = runTest {
+        val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = firstCategory()))
+        items.upsert(items.getItem(id)!!.copy(price = 90.0))
+        val deleted = items.delete(id)!!
+        assertNull(items.getItem(id))
+        items.restore(deleted)
+        assertNotNull(items.getItem(id))
+        assertEquals(2, items.observePriceHistory(id).first().size)
+    }
+
+    @Test
+    fun purchaseToggleSetsTimestamp() = runTest {
+        val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = firstCategory()))
+        now = 5_000
+        items.setPurchased(id, true)
+        assertEquals(5_000L, items.getItem(id)!!.purchasedAt)
+        items.setPurchased(id, false)
+        assertNull(items.getItem(id)!!.purchasedAt)
+    }
+
+    @Test
+    fun deletingCategoryReassignsItems() = runTest {
+        val all = categories.observeCategories().first()
+        val from = all[0]
+        val to = all[1]
+        val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = from))
+        categories.delete(from, to.id)
+        assertEquals(to.id, items.getItem(id)!!.category.id)
+        assertEquals(all.size - 1, categories.observeCategories().first().size)
+    }
+
+    @Test
+    fun deletingListRemovesItsItems() = runTest {
+        val listId = lists.upsert(Wishlist(name = "Birthday"))
+        val keep = items.upsert(WishItem(name = "A", price = 1.0, category = firstCategory()))
+        val gone = items.upsert(WishItem(name = "B", price = 2.0, category = firstCategory(), listId = listId))
+        lists.delete(listId)
+        assertNotNull(items.getItem(keep))
+        assertNull(items.getItem(gone))
+    }
+
+    @Test
+    fun listSummariesCountOnlyPendingItems() = runTest {
+        val c = firstCategory()
+        items.upsert(WishItem(name = "A", price = 10.0, category = c))
+        val b = items.upsert(WishItem(name = "B", price = 5.0, category = c))
+        items.setPurchased(b, true)
+        val summary = lists.observeLists().first().single()
+        assertEquals(1, summary.pendingCount)
+        assertEquals(10.0, summary.pendingTotal, 0.0)
+    }
+}

@@ -1,0 +1,195 @@
+package com.sbdev.example.mywishlist.ui.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.sbdev.example.mywishlist.core.Money
+import com.sbdev.example.mywishlist.domain.applyQuery
+import com.sbdev.example.mywishlist.domain.model.AppSettings
+import com.sbdev.example.mywishlist.domain.model.Category
+import com.sbdev.example.mywishlist.domain.model.DeletedItem
+import com.sbdev.example.mywishlist.domain.model.ItemQuery
+import com.sbdev.example.mywishlist.domain.model.SortOrder
+import com.sbdev.example.mywishlist.domain.model.StatusFilter
+import com.sbdev.example.mywishlist.domain.model.WishItem
+import com.sbdev.example.mywishlist.domain.model.Wishlist
+import com.sbdev.example.mywishlist.domain.model.WishlistSummary
+import com.sbdev.example.mywishlist.domain.repository.CategoryRepository
+import com.sbdev.example.mywishlist.domain.repository.SettingsRepository
+import com.sbdev.example.mywishlist.domain.repository.WishItemRepository
+import com.sbdev.example.mywishlist.domain.repository.WishlistRepository
+import com.sbdev.example.mywishlist.reminders.ReminderScheduler
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class HomeUiState(
+    val isLoading: Boolean = true,
+    val list: Wishlist? = null,
+    val lists: List<WishlistSummary> = emptyList(),
+    val categories: List<Category> = emptyList(),
+    val query: ItemQuery = ItemQuery(),
+    val items: List<WishItem> = emptyList(),
+    /** True when the list has items at all (vs. filters hiding everything). */
+    val listHasItems: Boolean = false,
+    val pendingTotal: Double = 0.0,
+    val pendingCount: Int = 0,
+    val purchasedTotal: Double = 0.0,
+    val purchasedCount: Int = 0,
+    val shownTotal: Double = 0.0,
+)
+
+sealed interface HomeEvent {
+    data class ItemDeleted(val deleted: DeletedItem) : HomeEvent
+    data class PurchaseToggled(val itemId: Long, val name: String, val purchased: Boolean) : HomeEvent
+    data class ShareText(val text: String) : HomeEvent
+}
+
+private data class LocalFilters(
+    val search: String = "",
+    val categoryIds: Set<Long> = emptySet(),
+    val status: StatusFilter = StatusFilter.ACTIVE,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class HomeViewModel @Inject constructor(
+    private val itemRepository: WishItemRepository,
+    private val listRepository: WishlistRepository,
+    categoryRepository: CategoryRepository,
+    private val settingsRepository: SettingsRepository,
+    private val reminders: ReminderScheduler,
+) : ViewModel() {
+
+    private val filters = MutableStateFlow(LocalFilters())
+    private val events = Channel<HomeEvent>(Channel.BUFFERED)
+    val eventFlow: Flow<HomeEvent> = events.receiveAsFlow()
+
+    private val settings: Flow<AppSettings> = settingsRepository.settings
+
+    private val lists = listRepository.observeLists()
+
+    /** Selected list, falling back to the default list if the selection was deleted. */
+    private val currentListId: Flow<Long> = combine(settings, lists) { s, all ->
+        if (all.isEmpty() || all.any { it.wishlist.id == s.selectedListId }) s.selectedListId else Wishlist.DEFAULT_ID
+    }.distinctUntilChanged()
+
+    private val listItems: Flow<List<WishItem>> = currentListId.flatMapLatest { itemRepository.observeItems(it) }
+
+    val state: StateFlow<HomeUiState> = combine(
+        combine(currentListId, lists) { id, all -> id to all },
+        categoryRepository.observeCategories(),
+        listItems,
+        filters,
+        settings.map { it.sortOrder }.distinctUntilChanged(),
+    ) { (listId, allLists), categories, items, f, sort ->
+        val query = ItemQuery(f.search, f.categoryIds, f.status, sort)
+        val shown = items.applyQuery(query)
+        val pending = items.filterNot { it.isPurchased }
+        val purchased = items.filter { it.isPurchased }
+        HomeUiState(
+            isLoading = false,
+            list = allLists.firstOrNull { it.wishlist.id == listId }?.wishlist,
+            lists = allLists,
+            categories = categories,
+            query = query,
+            items = shown,
+            listHasItems = items.isNotEmpty(),
+            pendingTotal = pending.sumOf { it.price },
+            pendingCount = pending.size,
+            purchasedTotal = purchased.sumOf { it.price },
+            purchasedCount = purchased.size,
+            shownTotal = shown.sumOf { it.price },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    fun onSearchChange(text: String) = filters.update { it.copy(search = text) }
+
+    fun onToggleCategory(id: Long) = filters.update {
+        it.copy(categoryIds = if (id in it.categoryIds) it.categoryIds - id else it.categoryIds + id)
+    }
+
+    fun onClearFilters() = filters.update { it.copy(search = "", categoryIds = emptySet()) }
+
+    fun onStatusChange(status: StatusFilter) = filters.update { it.copy(status = status) }
+
+    fun onSortChange(sort: SortOrder) {
+        viewModelScope.launch { settingsRepository.setSortOrder(sort) }
+    }
+
+    fun onSelectList(id: Long) {
+        filters.update { it.copy(categoryIds = emptySet(), search = "") }
+        viewModelScope.launch { settingsRepository.setSelectedList(id) }
+    }
+
+    fun onDelete(item: WishItem) {
+        viewModelScope.launch {
+            val deleted = itemRepository.delete(item.id) ?: return@launch
+            reminders.cancel(item.id)
+            events.send(HomeEvent.ItemDeleted(deleted))
+        }
+    }
+
+    fun onUndoDelete(deleted: DeletedItem) {
+        viewModelScope.launch {
+            itemRepository.restore(deleted)
+            reminders.sync(deleted.item)
+        }
+    }
+
+    fun onTogglePurchased(item: WishItem) = setPurchased(item, !item.isPurchased, notify = true)
+
+    fun onUndoPurchase(itemId: Long, purchased: Boolean) {
+        viewModelScope.launch {
+            val item = itemRepository.getItem(itemId) ?: return@launch
+            setPurchased(item, !purchased, notify = false)
+        }
+    }
+
+    private fun setPurchased(item: WishItem, purchased: Boolean, notify: Boolean) {
+        viewModelScope.launch {
+            itemRepository.setPurchased(item.id, purchased)
+            reminders.sync(item.id, item.targetDate, purchased)
+            if (notify) events.send(HomeEvent.PurchaseToggled(item.id, item.name, purchased))
+        }
+    }
+
+    fun onShareList() {
+        viewModelScope.launch {
+            val s = state.value
+            val currency = settings.first().currencyCode
+            val items = itemRepository.observeItems(s.list?.id ?: return@launch).first()
+            events.send(HomeEvent.ShareText(buildShareText(s.list, items, currency)))
+        }
+    }
+
+    companion object {
+        fun buildShareText(list: Wishlist, items: List<WishItem>, currency: String): String = buildString {
+            val pending = items.filterNot { it.isPurchased }.sortedByDescending { it.priority.value }
+            appendLine("${list.emoji} ${list.name}")
+            appendLine()
+            if (pending.isEmpty()) appendLine("(nothing here yet)")
+            pending.forEach { item ->
+                appendLine("• ${item.name} — ${Money.format(item.price, currency)}")
+                if (item.link.isNotBlank()) appendLine("  ${item.link}")
+            }
+            if (pending.isNotEmpty()) {
+                appendLine()
+                append("Total: ${Money.format(pending.sumOf { it.price }, currency)}")
+            }
+        }.trimEnd()
+    }
+}
