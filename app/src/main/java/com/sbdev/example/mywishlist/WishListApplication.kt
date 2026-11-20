@@ -38,7 +38,7 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()
-                        .header("User-Agent", "MyWishlist/${BuildConfig.VERSION_NAME} (Android)")
+                        .header("User-Agent", "WishVault/${BuildConfig.VERSION_NAME} (Android)")
                         .build()
                 )
             }

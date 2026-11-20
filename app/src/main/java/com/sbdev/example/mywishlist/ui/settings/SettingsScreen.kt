@@ -180,7 +180,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 headlineContent = { Text(stringResource(R.string.settings_backup)) },
                 supportingContent = { Text(stringResource(R.string.settings_backup_desc)) },
                 leadingContent = { Icon(Icons.Outlined.Backup, null) },
-                modifier = Modifier.clickable { exportLauncher.launch("mywishlist-backup-${LocalDate.now()}.json") },
+                modifier = Modifier.clickable { exportLauncher.launch("wishvault-backup-${LocalDate.now()}.json") },
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_restore)) },
@@ -192,7 +192,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 headlineContent = { Text(stringResource(R.string.settings_export_csv)) },
                 supportingContent = { Text(stringResource(R.string.settings_export_csv_desc)) },
                 leadingContent = { Icon(Icons.Outlined.TableChart, null) },
-                modifier = Modifier.clickable { csvLauncher.launch("mywishlist-${LocalDate.now()}.csv") },
+                modifier = Modifier.clickable { csvLauncher.launch("wishvault-${LocalDate.now()}.csv") },
             )
 
             Header(stringResource(R.string.settings_about))

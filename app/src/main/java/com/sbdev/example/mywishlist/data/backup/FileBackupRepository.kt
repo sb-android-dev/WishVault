@@ -32,6 +32,7 @@ data class BackupFile(
     val priceHistory: List<BackupPrice> = emptyList(),
 ) {
     companion object {
+        /** Stable file-format ID; kept from "My Wishlist" so older backups still restore. */
         const val FORMAT = "mywishlist-backup"
         const val CURRENT_VERSION = 1
     }
@@ -122,8 +123,8 @@ class FileBackupRepository @Inject constructor(
 
     internal fun decode(text: String): BackupFile {
         val backup = runCatching { json.decodeFromString(BackupFile.serializer(), text) }
-            .getOrElse { throw IllegalArgumentException("This isn't a My Wishlist backup file") }
-        require(backup.format == BackupFile.FORMAT) { "This isn't a My Wishlist backup file" }
+            .getOrElse { throw IllegalArgumentException("This isn't a WishVault backup file") }
+        require(backup.format == BackupFile.FORMAT) { "This isn't a WishVault backup file" }
         require(backup.version <= BackupFile.CURRENT_VERSION) { "This backup was made by a newer version of the app" }
         return backup
     }
