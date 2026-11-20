@@ -1,0 +1,62 @@
+package com.sbdev.example.mywishlist.domain.repository
+
+import android.net.Uri
+import com.sbdev.example.mywishlist.domain.model.AppSettings
+import com.sbdev.example.mywishlist.domain.model.Category
+import com.sbdev.example.mywishlist.domain.model.DeletedItem
+import com.sbdev.example.mywishlist.domain.model.PricePoint
+import com.sbdev.example.mywishlist.domain.model.SortOrder
+import com.sbdev.example.mywishlist.domain.model.ThemeMode
+import com.sbdev.example.mywishlist.domain.model.WishItem
+import com.sbdev.example.mywishlist.domain.model.Wishlist
+import com.sbdev.example.mywishlist.domain.model.WishlistSummary
+import kotlinx.coroutines.flow.Flow
+
+interface WishItemRepository {
+    fun observeItems(listId: Long): Flow<List<WishItem>>
+    fun observeAllItems(): Flow<List<WishItem>>
+    fun observeItem(id: Long): Flow<WishItem?>
+    suspend fun getItem(id: Long): WishItem?
+
+    /** Inserts or updates; records a price-history entry when the price is new or changed. Returns the id. */
+    suspend fun upsert(item: WishItem): Long
+    suspend fun delete(id: Long): DeletedItem?
+    suspend fun restore(deleted: DeletedItem)
+    suspend fun setPurchased(id: Long, purchased: Boolean)
+    suspend fun moveToList(id: Long, listId: Long)
+
+    fun observePriceHistory(itemId: Long): Flow<List<PricePoint>>
+}
+
+interface CategoryRepository {
+    fun observeCategories(): Flow<List<Category>>
+    fun observeItemCounts(): Flow<Map<Long, Int>>
+    suspend fun upsert(category: Category): Long
+
+    /** Deletes [category], moving its items to [reassignToId]. */
+    suspend fun delete(category: Category, reassignToId: Long)
+}
+
+interface WishlistRepository {
+    fun observeLists(): Flow<List<WishlistSummary>>
+    fun observeList(id: Long): Flow<Wishlist?>
+    suspend fun upsert(list: Wishlist): Long
+
+    /** Deletes the list and all its items. The default list cannot be deleted. */
+    suspend fun delete(id: Long)
+}
+
+interface SettingsRepository {
+    val settings: Flow<AppSettings>
+    suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setDynamicColor(enabled: Boolean)
+    suspend fun setCurrency(code: String)
+    suspend fun setSelectedList(id: Long)
+    suspend fun setSortOrder(order: SortOrder)
+}
+
+interface BackupRepository {
+    suspend fun exportJson(target: Uri): Result<Int>
+    suspend fun importJson(source: Uri): Result<Int>
+    suspend fun exportCsv(target: Uri): Result<Int>
+}

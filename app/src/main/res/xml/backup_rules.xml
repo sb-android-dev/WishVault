@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android auto-backup (API 23-30). -->
+<full-backup-content>
+    <include domain="database" path="wish_list_db.db" />
+    <include domain="sharedpref" path="." />
+    <include domain="file" path="datastore/" />
+    <include domain="file" path="images/" />
+</full-backup-content>
