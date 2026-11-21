@@ -76,6 +76,12 @@ interface WishItemDao {
     )
     suspend fun getDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItemWithCategory>
 
+    @Query("UPDATE wish_list_items SET has_unread_drop = 0, sync_status = 'PENDING' WHERE id = :id AND has_unread_drop = 1")
+    suspend fun markDropSeen(id: Long)
+
+    @Query("UPDATE wish_list_items SET is_alert_dismissed = :dismissed, sync_status = 'PENDING' WHERE id = :id")
+    suspend fun setAlertDismissed(id: Long, dismissed: Boolean)
+
     @Query("UPDATE wish_list_items SET last_checked_at = :checkedAt WHERE id = :id")
     suspend fun setLastChecked(id: Long, checkedAt: Long)
 

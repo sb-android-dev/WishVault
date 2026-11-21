@@ -52,6 +52,14 @@
     <string name="msg_item_deleted">%1$s deleted</string>
     <string name="msg_marked_purchased">%1$s marked as purchased</string>
     <string name="msg_moved_back">%1$s moved back to your wishlist</string>
+    <string name="drop_alert_title">Price dropped</string>
+    <string name="drop_alert_percent">−%1$d%%</string>
+    <string name="drop_alert_savings">You save %1$s</string>
+    <string name="drop_alert_view_deal">View deal</string>
+    <string name="drop_alert_dismiss">Dismiss alert</string>
+    <string name="drop_alert_position">%1$d of %2$d</string>
+    <string name="drop_alert_was">Was %1$s</string>
+    <string name="msg_drop_alert_dismissed">Alert for %1$s dismissed</string>
 
     <!-- Priority -->
     <string name="priority_low">Low</string>

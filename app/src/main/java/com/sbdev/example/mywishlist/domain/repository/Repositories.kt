@@ -50,6 +50,13 @@ interface WishItemRepository {
      * raises an unread alert, a rise clears it. [newPrice] null means the price couldn't be read.
      */
     suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange
+
+    /** The user has seen the current price drop (opened the deal or the item). */
+    suspend fun markDropSeen(id: Long)
+
+    /** Hide the current price-drop alert; [restoreDropAlert] undoes it. */
+    suspend fun dismissDropAlert(id: Long)
+    suspend fun restoreDropAlert(id: Long)
 }
 
 interface CategoryRepository {

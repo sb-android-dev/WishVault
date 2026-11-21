@@ -156,6 +156,12 @@ class RoomWishItemRepository @Inject constructor(
             change
         }
 
+    override suspend fun markDropSeen(id: Long) = itemDao.markDropSeen(id)
+
+    override suspend fun dismissDropAlert(id: Long) = itemDao.setAlertDismissed(id, true)
+
+    override suspend fun restoreDropAlert(id: Long) = itemDao.setAlertDismissed(id, false)
+
     private suspend fun scheduleResolutionIfPending(id: Long) {
         val entity = itemDao.getEntity(id) ?: return
         if (entity.normalizedUrl == null && ProductUrlNormalizer.isShortLink(entity.link)) linkResolution.schedule(id)

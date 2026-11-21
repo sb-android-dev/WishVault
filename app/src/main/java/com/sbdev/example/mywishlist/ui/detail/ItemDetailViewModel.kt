@@ -61,6 +61,12 @@ class ItemDetailViewModel @Inject constructor(
         DetailUiState(isLoading = false, item = item, history = history, lists = allLists)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailUiState())
 
+    init {
+        viewModelScope.launch {
+            if (items.getItem(itemId)?.hasUnreadDrop == true) items.markDropSeen(itemId)
+        }
+    }
+
     fun onTogglePurchased() {
         val item = state.value.item ?: return
         viewModelScope.launch {

@@ -2,6 +2,7 @@ package com.sbdev.example.mywishlist.ui.home
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,6 +85,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -125,24 +127,31 @@ fun HomeRoot(
     val unpurchasedMsg = stringResource(R.string.msg_moved_back)
     val undo = stringResource(R.string.action_undo)
     val shareTitle = stringResource(R.string.action_share_list)
+    val alertDismissedMsg = stringResource(R.string.msg_drop_alert_dismissed)
+    val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(Unit) {
         viewModel.eventFlow.collect { event ->
             when (event) {
                 is HomeEvent.ItemDeleted -> {
                     snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar(deletedMsg.format(event.deleted.item.name), undo, duration = SnackbarDuration.Short)
+                    val result = snackbar.showSnackbar(deletedMsg.format(event.deleted.item.name.short()), undo, duration = SnackbarDuration.Short)
                     if (result == SnackbarResult.ActionPerformed) viewModel.onUndoDelete(event.deleted)
                 }
                 is HomeEvent.PurchaseToggled -> {
                     snackbar.currentSnackbarData?.dismiss()
-                    val msg = (if (event.purchased) purchasedMsg else unpurchasedMsg).format(event.name)
+                    val msg = (if (event.purchased) purchasedMsg else unpurchasedMsg).format(event.name.short())
                     val result = snackbar.showSnackbar(msg, undo, duration = SnackbarDuration.Short)
                     if (result == SnackbarResult.ActionPerformed) viewModel.onUndoPurchase(event.itemId, event.purchased)
                 }
                 is HomeEvent.ShareText -> {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, event.text)
                     context.startActivity(Intent.createChooser(send, shareTitle))
+                }
+                is HomeEvent.DropAlertDismissed -> {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val result = snackbar.showSnackbar(alertDismissedMsg.format(event.name.short()), undo, duration = SnackbarDuration.Short)
+                    if (result == SnackbarResult.ActionPerformed) viewModel.onUndoDismissDropAlert(event.itemId)
                 }
             }
         }
@@ -160,6 +169,13 @@ fun HomeRoot(
         onDelete = viewModel::onDelete,
         onTogglePurchased = viewModel::onTogglePurchased,
         onShareList = viewModel::onShareList,
+        onViewDeal = { item ->
+            viewModel.onViewDeal(item)
+            val url = item.link.ifBlank { item.normalizedUrl.orEmpty() }
+            val opened = url.isNotBlank() && runCatching { uriHandler.openUri(url) }.isSuccess
+            if (!opened) onOpenItem(item.id)
+        },
+        onDismissDropAlert = viewModel::onDismissDropAlert,
         onAddItem = onAddItem,
         onOpenItem = onOpenItem,
         onOpenCategories = onOpenCategories,
@@ -183,6 +199,8 @@ fun HomeScreen(
     onDelete: (WishItem) -> Unit,
     onTogglePurchased: (WishItem) -> Unit,
     onShareList: () -> Unit,
+    onViewDeal: (WishItem) -> Unit,
+    onDismissDropAlert: (WishItem) -> Unit,
     onAddItem: () -> Unit,
     onOpenItem: (Long) -> Unit,
     onOpenCategories: () -> Unit,
@@ -227,6 +245,17 @@ fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // Always present (empty when there are no drops): inserting it above the summary later
+            // would make the list keep the summary anchored and scroll the new alerts out of view.
+            item(key = "price_drops") {
+                PriceDropAlerts(
+                    drops = state.priceDrops,
+                    onOpenItem = { onOpenItem(it.id) },
+                    onViewDeal = onViewDeal,
+                    onDismiss = onDismissDropAlert,
+                    modifier = Modifier.animateContentSize(),
+                )
+            }
             item(key = "summary") { SummaryCard(state) }
             item(key = "search") {
                 SearchField(state.query.search, onSearchChange)
@@ -632,3 +661,7 @@ fun dueLabel(targetDate: Long): String {
         else -> Dates.formatDate(targetDate)
     }
 }
+
+/** Item names can be whole product titles; keep snackbar messages to a line or two. */
+private fun String.short(max: Int = 40): String =
+    if (length <= max) this else take(max).trimEnd(' ', '-', '|', ',') + "…"

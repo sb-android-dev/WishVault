@@ -221,6 +221,25 @@ class RepositoryTest {
     }
 
     @Test
+    fun dropAlertCanBeSeenDismissedAndRestored() = runTest {
+        val id = items.upsert(WishItem(name = "Pants", price = 453.0, category = firstCategory(), link = "https://shop.example.com/p"))
+        items.recordPriceCheck(id, 407.0, checkedAt = 1)
+        assertEquals(true, items.getItem(id)!!.hasActiveDropAlert)
+
+        items.dismissDropAlert(id)
+        assertEquals(false, items.getItem(id)!!.hasActiveDropAlert)
+        items.restoreDropAlert(id)
+        assertEquals(true, items.getItem(id)!!.hasActiveDropAlert)
+
+        items.markDropSeen(id)
+        val saved = items.getItem(id)!!
+        assertEquals(false, saved.hasUnreadDrop)
+        assertEquals(false, saved.hasActiveDropAlert)
+        assertEquals(407.0, saved.price, 0.0) // the drop itself stays recorded
+        assertEquals(SyncStatus.PENDING, saved.syncStatus)
+    }
+
+    @Test
     fun deleteAndRestoreKeepsHistory() = runTest {
         val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = firstCategory()))
         items.upsert(items.getItem(id)!!.copy(price = 90.0))

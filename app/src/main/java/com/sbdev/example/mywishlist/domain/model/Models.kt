@@ -83,6 +83,21 @@ data class WishItem(
     val syncStatus: SyncStatus = SyncStatus.PENDING,
 ) {
     val isAtTargetPrice: Boolean get() = targetPrice != null && price <= targetPrice
+
+    /** Amount saved since the previous price, or null if the price didn't drop. */
+    val priceDrop: Double? get() = previousPrice?.let { it - price }?.takeIf { it > 0.005 }
+
+    /** Whole-percent drop from the previous price (at least 1 for any real drop), or null. */
+    val priceDropPercent: Int?
+        get() {
+            val previous = previousPrice ?: return null
+            val drop = priceDrop ?: return null
+            return ((drop / previous) * 100).toInt().coerceAtLeast(1)
+        }
+
+    /** Show this item in the price-drop alert card. */
+    val hasActiveDropAlert: Boolean
+        get() = !isPurchased && hasUnreadDrop && !isAlertDismissed && priceDrop != null
 }
 
 data class PricePoint(

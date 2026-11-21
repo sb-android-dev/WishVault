@@ -50,12 +50,15 @@ data class HomeUiState(
     val purchasedTotal: Double = 0.0,
     val purchasedCount: Int = 0,
     val shownTotal: Double = 0.0,
+    /** Unread, undismissed price drops in this list, biggest drop first. */
+    val priceDrops: List<WishItem> = emptyList(),
 )
 
 sealed interface HomeEvent {
     data class ItemDeleted(val deleted: DeletedItem) : HomeEvent
     data class PurchaseToggled(val itemId: Long, val name: String, val purchased: Boolean) : HomeEvent
     data class ShareText(val text: String) : HomeEvent
+    data class DropAlertDismissed(val itemId: Long, val name: String) : HomeEvent
 }
 
 private data class LocalFilters(
@@ -113,6 +116,8 @@ class HomeViewModel @Inject constructor(
             purchasedTotal = purchased.sumOf { it.price },
             purchasedCount = purchased.size,
             shownTotal = shown.sumOf { it.price },
+            priceDrops = items.filter { it.hasActiveDropAlert }
+                .sortedWith(compareByDescending<WishItem> { it.priceDropPercent }.thenByDescending { it.priceDrop }),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -165,6 +170,23 @@ class HomeViewModel @Inject constructor(
             reminders.sync(item.id, item.targetDate, purchased)
             if (notify) events.send(HomeEvent.PurchaseToggled(item.id, item.name, purchased))
         }
+    }
+
+    /** Hides the alert (with undo); the drop stays visible on the item itself. */
+    fun onDismissDropAlert(item: WishItem) {
+        viewModelScope.launch {
+            itemRepository.dismissDropAlert(item.id)
+            events.send(HomeEvent.DropAlertDismissed(item.id, item.name))
+        }
+    }
+
+    fun onUndoDismissDropAlert(itemId: Long) {
+        viewModelScope.launch { itemRepository.restoreDropAlert(itemId) }
+    }
+
+    /** The user opened the deal, so the drop has been seen and the alert goes away. */
+    fun onViewDeal(item: WishItem) {
+        viewModelScope.launch { itemRepository.markDropSeen(item.id) }
     }
 
     fun onShareList() {
