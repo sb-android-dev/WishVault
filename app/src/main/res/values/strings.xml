@@ -169,6 +169,14 @@
     <string name="restore_confirm_title">Restore from backup?</string>
     <string name="restore_confirm_message">Your current lists, items and categories will be replaced by the backup. Photos taken in the app aren\'t included in backups.</string>
     <string name="msg_failed">Something went wrong: %1$s</string>
+    <string name="settings_debug">Developer</string>
+    <string name="debug_check_prices">Check prices now</string>
+    <string name="debug_check_prices_desc">Re-read the price of every item with a product link</string>
+    <string name="debug_simulate_drop">Simulate a price drop</string>
+    <string name="debug_simulate_drop_desc">Take 10% off one item, as a real price drop would</string>
+    <string name="msg_price_check_started">Price check started</string>
+    <string name="msg_simulated_drop">%1$s dropped to %2$s</string>
+    <string name="msg_nothing_to_simulate">Add an item to your wishlist first</string>
     <plurals name="msg_backup_saved">
         <item quantity="one">Backup saved (%1$d item)</item>
         <item quantity="other">Backup saved (%1$d items)</item>

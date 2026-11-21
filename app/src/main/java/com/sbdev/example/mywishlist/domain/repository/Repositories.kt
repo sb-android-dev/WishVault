@@ -10,6 +10,7 @@ import com.sbdev.example.mywishlist.domain.model.ThemeMode
 import com.sbdev.example.mywishlist.domain.model.WishItem
 import com.sbdev.example.mywishlist.domain.model.Wishlist
 import com.sbdev.example.mywishlist.domain.model.WishlistSummary
+import com.sbdev.example.mywishlist.domain.pricecheck.PriceChange
 import com.sbdev.example.mywishlist.domain.url.LinkIdentity
 import kotlinx.coroutines.flow.Flow
 
@@ -40,6 +41,15 @@ interface WishItemRepository {
      * existed).
      */
     suspend fun itemsNeedingLinkResolution(includeUnresolvedShortHashes: Boolean): List<Long>
+
+    /** Unpurchased items with a product link that weren't price-checked since [checkedBefore], oldest first. */
+    suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItem>
+
+    /**
+     * Applies a price check: on a change the price, previous price and history are updated; a drop
+     * raises an unread alert, a rise clears it. [newPrice] null means the price couldn't be read.
+     */
+    suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange
 }
 
 interface CategoryRepository {
