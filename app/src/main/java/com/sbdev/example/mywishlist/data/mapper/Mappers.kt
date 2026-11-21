@@ -10,6 +10,7 @@ import com.sbdev.example.mywishlist.data.local.WishlistSummaryRow
 import com.sbdev.example.mywishlist.domain.model.Category
 import com.sbdev.example.mywishlist.domain.model.PricePoint
 import com.sbdev.example.mywishlist.domain.model.Priority
+import com.sbdev.example.mywishlist.domain.model.SyncStatus
 import com.sbdev.example.mywishlist.domain.model.WishItem
 import com.sbdev.example.mywishlist.domain.model.Wishlist
 import com.sbdev.example.mywishlist.domain.model.WishlistSummary
@@ -48,6 +49,15 @@ fun WishItemWithCategory.toDomain() = WishItem(
     targetDate = item.targetDate,
     targetPrice = item.targetPrice,
     imageUrl = item.imageUrl,
+    initialPrice = item.initialPrice,
+    previousPrice = item.previousPrice,
+    currency = item.currency,
+    normalizedUrl = item.normalizedUrl,
+    productHash = item.productHash,
+    hasUnreadDrop = item.hasUnreadDrop,
+    isAlertDismissed = item.isAlertDismissed,
+    lastCheckedAt = item.lastCheckedAt,
+    syncStatus = SyncStatus.fromName(item.syncStatus),
 )
 
 fun WishItem.toEntity() = WishItemEntity(
@@ -66,6 +76,15 @@ fun WishItem.toEntity() = WishItemEntity(
     targetDate = targetDate,
     targetPrice = targetPrice,
     imageUrl = imageUrl,
+    initialPrice = initialPrice,
+    previousPrice = previousPrice,
+    currency = currency,
+    normalizedUrl = normalizedUrl,
+    productHash = productHash,
+    hasUnreadDrop = hasUnreadDrop,
+    isAlertDismissed = isAlertDismissed,
+    lastCheckedAt = lastCheckedAt,
+    syncStatus = syncStatus.name,
 )
 
 fun WishlistEntity.toDomain() = Wishlist(id, name, emoji, createdAt, sortIndex)

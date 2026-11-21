@@ -14,7 +14,7 @@ import androidx.room.Relation
  * after migrating an existing database.
  */
 
-@Entity(tableName = "wish_list_items", indices = [Index("list_id")])
+@Entity(tableName = "wish_list_items", indices = [Index("list_id"), Index("product_hash")])
 data class WishItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long? = null,
     @ColumnInfo(name = "item_name") val name: String,
@@ -31,6 +31,16 @@ data class WishItemEntity(
     @ColumnInfo(name = "target_date") val targetDate: Long?,
     @ColumnInfo(name = "target_price") val targetPrice: Double?,
     @ColumnInfo(name = "image_url") val imageUrl: String?,
+    @ColumnInfo(name = "initial_price") val initialPrice: Double,
+    @ColumnInfo(name = "previous_price") val previousPrice: Double?,
+    @ColumnInfo(name = "currency") val currency: String?,
+    @ColumnInfo(name = "normalized_url") val normalizedUrl: String?,
+    @ColumnInfo(name = "product_hash") val productHash: String?,
+    @ColumnInfo(name = "has_unread_drop") val hasUnreadDrop: Boolean,
+    @ColumnInfo(name = "is_alert_dismissed") val isAlertDismissed: Boolean,
+    @ColumnInfo(name = "last_checked_at") val lastCheckedAt: Long?,
+    /** [com.sbdev.example.mywishlist.domain.model.SyncStatus] name. */
+    @ColumnInfo(name = "sync_status") val syncStatus: String,
 )
 
 @Entity(tableName = "category_items")
@@ -80,6 +90,12 @@ data class WishlistSummaryRow(
     @Embedded val list: WishlistEntity,
     @ColumnInfo(name = "pending_count") val pendingCount: Int,
     @ColumnInfo(name = "pending_total") val pendingTotal: Double,
+)
+
+data class ItemLinkRow(
+    val id: Long,
+    val link: String,
+    val normalizedUrl: String?,
 )
 
 data class CategoryCountRow(

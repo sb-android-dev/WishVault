@@ -4,7 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import com.sbdev.example.mywishlist.ui.components.LocalCurrency
@@ -47,8 +49,22 @@ class MainActivity : ComponentActivity() {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val request by viewModel.externalRequest.collectAsStateWithLifecycle()
             val current = settings ?: return@setContent
+            val darkTheme = isAppInDarkTheme(current.themeMode)
+
+            // Bar icons follow the app's theme setting, not just the system's dark mode.
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { darkTheme },
+                    navigationBarStyle = SystemBarStyle.auto(LightNavigationScrim, DarkNavigationScrim) { darkTheme },
+                )
+                onDispose {}
+            }
+
             WishlistTheme(
-                darkTheme = isAppInDarkTheme(current.themeMode),
+                darkTheme = darkTheme,
                 dynamicColor = current.dynamicColor,
             ) {
                 CompositionLocalProvider(LocalCurrency provides current.currencyCode) {
@@ -86,6 +102,10 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Scrims behind 3-button navigation (API < 29): brand surfaces at the platform's default alpha. */
+        private val LightNavigationScrim = android.graphics.Color.argb(0xE6, 0xF3, 0xFC, 0xF5)
+        private val DarkNavigationScrim = android.graphics.Color.argb(0x80, 0x0C, 0x15, 0x12)
+
         const val ACTION_OPEN_ITEM = "com.sbdev.example.mywishlist.OPEN_ITEM"
         const val EXTRA_ITEM_ID = "item_id"
         const val EXTRA_ADD_ITEM = "add_item"
