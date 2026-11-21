@@ -114,6 +114,90 @@ class ProductPageParserTest {
     }
 
     @Test
+    fun `price from open graph product tags`() {
+        val preview = parse(
+            """<html><head>
+            <meta property="product:price:amount" content="1299.00">
+            <meta property="product:price:currency" content="inr"></head></html>""",
+            "https://shop.example.com/p/1",
+        )!!
+        assertEquals(1299.0, preview.price!!, 0.0)
+        assertEquals("INR", preview.currency)
+    }
+
+    @Test
+    fun `price from json-ld offers in its different shapes`() {
+        fun ldPrice(offers: String) = parse(
+            """<html><head><script type="application/ld+json">{"@type":"Product","name":"X","offers":$offers}</script></head></html>""",
+            "https://shop.example.com/p/1",
+        )!!.let { it.price to it.currency }
+
+        // Flipkart's real shape
+        assertEquals(453.0 to "INR", ldPrice("""{"price":453,"priceCurrency":"INR","availability":"https://schema.org/InStock"}"""))
+        assertEquals(19.99 to "USD", ldPrice("""[{"@type":"Offer","price":"19.99","priceCurrency":"USD"}]"""))
+        assertEquals(10.0 to "EUR", ldPrice("""{"@type":"AggregateOffer","lowPrice":"10","highPrice":"20","priceCurrency":"EUR"}"""))
+        assertEquals(75.0 to "GBP", ldPrice("""{"@type":"Offer","priceSpecification":{"price":"75.00","priceCurrency":"GBP"}}"""))
+        assertEquals(null to null, ldPrice("""{"@type":"Offer","availability":"OutOfStock"}"""))
+    }
+
+    @Test
+    fun `price from microdata`() {
+        val preview = parse(
+            """<html><body><div itemscope itemtype="https://schema.org/Product">
+            <span itemprop="price" content="249.50">₹249.50</span><meta itemprop="priceCurrency" content="INR">
+            </div></body></html>""",
+            "https://shop.example.com/p/1",
+        )!!
+        assertEquals(249.5, preview.price!!, 0.0)
+        assertEquals("INR", preview.currency)
+    }
+
+    @Test
+    fun `amazon price to pay with empty offscreen text uses the visible parts, not MRP`() {
+        // Mirrors the real page: an unrelated price and the M.R.P. appear before price-to-pay.
+        val html = """
+            <html><body>
+            <span class="a-price"><span class="a-offscreen">₹999</span></span>
+            <div id="corePriceDisplay_mobile_feature_div">
+              <span id="apex-pricetopay-accessibility-label" class="aok-offscreen"> ₹599.00 with 40 percent savings </span>
+              <span class="a-price priceToPay apex-pricetopay-value"><span class="a-offscreen"> </span>
+                <span aria-hidden="true"><span class="a-price-symbol">₹</span><span class="a-price-whole">599</span></span></span>
+              <span class="a-price a-text-price"><span class="a-offscreen">M.R.P: ₹1,499.00</span></span>
+            </div></body></html>"""
+        val preview = parse(html, "https://www.amazon.in/dp/B0DK1HNNKH")!!
+        assertEquals(599.0, preview.price!!, 0.0)
+        assertEquals("INR", preview.currency)
+    }
+
+    @Test
+    fun `amazon price with fraction and currency from the store domain`() {
+        val html = """
+            <html><body><div id="corePrice_feature_div">
+              <span class="a-price priceToPay"><span class="a-offscreen"></span>
+                <span class="a-price-symbol">$</span><span class="a-price-whole">24<span class="a-price-decimal">.</span></span><span class="a-price-fraction">99</span></span>
+            </div></body></html>"""
+        val preview = parse(html, "https://www.amazon.com/dp/B000000000")!!
+        assertEquals(24.99, preview.price!!, 0.0)
+        assertEquals("USD", preview.currency)
+    }
+
+    @Test
+    fun `amazon price from the offscreen copy when present`() {
+        val html = """
+            <html><body><div id="corePriceDisplay_desktop_feature_div">
+              <span class="a-price priceToPay"><span class="a-offscreen">₹1,299.00</span></span>
+            </div></body></html>"""
+        assertEquals(1299.0, parse(html, "https://www.amazon.in/dp/B000000000")!!.price!!, 0.0)
+    }
+
+    @Test
+    fun `pages without a price leave it empty`() {
+        val preview = parse("""<html><head><title>Blog post</title></head></html>""", "https://example.com/post")!!
+        assertNull(preview.price)
+        assertNull(preview.currency)
+    }
+
+    @Test
     fun `bot check pages are treated as a failed fetch`() {
         val captcha = """
             <html><head><title>Amazon.in</title></head><body>

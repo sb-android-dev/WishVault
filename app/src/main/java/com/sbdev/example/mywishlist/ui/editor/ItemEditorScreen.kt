@@ -232,7 +232,12 @@ fun ItemEditorScreen(
                 label = { Text(stringResource(R.string.field_price)) },
                 prefix = { Text(currencySymbol) },
                 isError = state.priceError,
-                supportingText = if (state.priceError) ({ Text(stringResource(R.string.error_price)) }) else null,
+                supportingText = when {
+                    state.priceError -> ({ Text(stringResource(R.string.error_price)) })
+                    state.pagePrice?.autofilled == true -> ({ Text(stringResource(R.string.price_from_page)) })
+                    state.pagePrice != null -> ({ Text(stringResource(R.string.page_shows_price, state.pagePrice.formatted)) })
+                    else -> null
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),

@@ -40,6 +40,9 @@ import javax.inject.Inject
 
 enum class PreviewStatus { IDLE, LOADING, FAILED, DONE }
 
+/** @property autofilled the price field was filled from the page and not edited since. */
+data class PagePriceHint(val formatted: String, val autofilled: Boolean)
+
 data class EditorUiState(
     val isLoading: Boolean = true,
     val isEditing: Boolean = false,
@@ -55,6 +58,8 @@ data class EditorUiState(
     val imageUrl: String? = null,
     /** Image found on the product page, offered if the user hasn't picked a photo. */
     val suggestedImageUrl: String? = null,
+    /** Price found on the product page, shown under the price field. */
+    val pagePrice: PagePriceHint? = null,
     val previewStatus: PreviewStatus = PreviewStatus.IDLE,
     val categories: List<Category> = emptyList(),
     val lists: List<WishlistSummary> = emptyList(),
@@ -149,7 +154,9 @@ class ItemEditorViewModel @Inject constructor(
     }
 
     fun onNameChange(v: String) = _state.update { it.copy(name = v, nameError = false) }
-    fun onPriceChange(v: String) = _state.update { it.copy(price = v.filterPriceInput(), priceError = false) }
+    fun onPriceChange(v: String) = _state.update {
+        it.copy(price = v.filterPriceInput(), priceError = false, pagePrice = it.pagePrice?.copy(autofilled = false))
+    }
     fun onCategoryChange(id: Long) = _state.update { it.copy(categoryId = id) }
     fun onPriorityChange(p: Priority) = _state.update { it.copy(priority = p) }
     fun onNoteChange(v: String) = _state.update { it.copy(note = v) }
@@ -169,12 +176,22 @@ class ItemEditorViewModel @Inject constructor(
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
             val preview = runCatching { previewFetcher.fetch(url) }.getOrNull()
+            val appCurrency = settings.settings.first().currencyCode
             _state.update { s ->
                 if (preview == null) {
                     s.copy(previewStatus = PreviewStatus.FAILED)
                 } else {
                     val image = preview.imageUrl.takeIf { it.startsWith("http") }
+                    val pagePrice = preview.price
+                    // Only fill prices in the app's currency; otherwise just show what the page says.
+                    val sameCurrency = preview.currency == null || preview.currency == appCurrency
+                    val autofill = pagePrice != null && sameCurrency && s.price.isBlank()
                     s.copy(
+                        price = if (autofill) Money.toInput(pagePrice) else s.price,
+                        priceError = s.priceError && !autofill,
+                        pagePrice = pagePrice?.let {
+                            PagePriceHint(Money.format(it, preview.currency ?: appCurrency), autofilled = autofill)
+                        },
                         previewStatus = PreviewStatus.DONE,
                         name = s.name.ifBlank { Links.cleanTitle(preview.title, preview.siteName).take(120) },
                         nameError = s.nameError && s.name.isBlank() && preview.title.isBlank(),
