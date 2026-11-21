@@ -106,6 +106,15 @@
     <string name="action_move_to_list">Move to list</string>
     <string name="action_open_link">Open link</string>
     <string name="action_update_price">Update price</string>
+    <string name="action_buy_now">Buy now</string>
+    <string name="action_mark_purchased_short">Purchased</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_edit_target">Edit target price</string>
+    <string name="current_price_value">Current price %1$s</string>
+    <string name="price_checked_at">Price checked %1$s</string>
+    <string name="price_not_checked">Not checked automatically yet</string>
+    <string name="target_price_tap_to_set">Tap to set the price you\'d buy at</string>
+    <string name="target_price_dialog_message">Get a badge on this item when its price drops to this.</string>
     <string name="update_price_message">Log the current price to track how it changes over time.</string>
     <string name="no_target_price">No target price set</string>
     <string name="target_price_value">Target %1$s</string>

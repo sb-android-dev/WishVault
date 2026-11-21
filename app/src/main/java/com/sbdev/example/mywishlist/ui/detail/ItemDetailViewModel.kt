@@ -91,6 +91,13 @@ class ItemDetailViewModel @Inject constructor(
         viewModelScope.launch { items.upsert(item.copy(price = price)) }
     }
 
+    /** Sets or (with null) removes the target price. */
+    fun onSetTargetPrice(target: Double?) {
+        val item = state.value.item ?: return
+        if (item.targetPrice == target) return
+        viewModelScope.launch { items.upsert(item.copy(targetPrice = target)) }
+    }
+
     fun onMoveToList(summary: WishlistSummary) {
         val item = state.value.item ?: return
         viewModelScope.launch {
