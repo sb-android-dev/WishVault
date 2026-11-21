@@ -11,6 +11,8 @@ import com.sbdev.example.mywishlist.data.repository.RoomWishItemRepository
 import com.sbdev.example.mywishlist.data.repository.RoomWishlistRepository
 import com.sbdev.example.mywishlist.domain.model.Category
 import com.sbdev.example.mywishlist.domain.model.SyncStatus
+import com.sbdev.example.mywishlist.domain.url.LinkIdentity
+import com.sbdev.example.mywishlist.domain.url.LinkResolutionScheduler
 import com.sbdev.example.mywishlist.domain.url.ProductUrlNormalizer
 import com.sbdev.example.mywishlist.domain.model.WishItem
 import com.sbdev.example.mywishlist.domain.model.Wishlist
@@ -33,13 +35,20 @@ class RepositoryTest {
     private lateinit var categories: RoomCategoryRepository
     private lateinit var lists: RoomWishlistRepository
 
+    /** Records resolution requests instead of using WorkManager. */
+    private val scheduled = object : LinkResolutionScheduler {
+        val ids = mutableListOf<Long>()
+        override fun schedule(itemId: Long) { ids += itemId }
+        override fun schedulePending() = Unit
+    }
+
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, WishlistDatabase::class.java)
             .addCallback(SeedCallback)
             .build()
-        items = RoomWishItemRepository(db) { now }
+        items = RoomWishItemRepository(db, { now }, scheduled)
         categories = RoomCategoryRepository(db)
         lists = RoomWishlistRepository(db)
     }
@@ -120,6 +129,37 @@ class RepositoryTest {
         assertEquals(true, saved.hasUnreadDrop)
         assertEquals(42L, saved.lastCheckedAt)
         assertEquals("edited", saved.note)
+    }
+
+    @Test
+    fun shortLinkIsPendingAndScheduledForResolution() = runTest {
+        val shortId = items.upsert(WishItem(name = "Converter", price = 599.0, category = firstCategory(), link = "https://amzn.in/d/0iUWQg6V"))
+        val plainId = items.upsert(WishItem(name = "Phone", price = 1.0, category = firstCategory(), link = "https://amazon.in/dp/B0CHX1W1XY"))
+        assertNull(items.getItem(shortId)!!.normalizedUrl)
+        assertEquals(listOf(shortId), scheduled.ids)
+        assertEquals(listOf(shortId), items.itemsNeedingLinkResolution(includeUnresolvedShortHashes = false))
+        assertEquals("https://www.amazon.in/dp/B0CHX1W1XY", items.getItem(plainId)!!.normalizedUrl)
+    }
+
+    @Test
+    fun resolvedIdentityIsStoredOnlyForTheUnchangedLink() = runTest {
+        val id = items.upsert(WishItem(name = "Converter", price = 599.0, category = firstCategory(), link = "https://amzn.in/d/0iUWQg6V"))
+        val resolved = LinkIdentity.of("https://www.amazon.in/dp/B0DK1HNNKH")
+
+        assertEquals(false, items.updateLinkIdentity(id, "https://amzn.in/d/somethingElse", resolved))
+        assertNull(items.getItem(id)!!.productHash)
+
+        assertEquals(true, items.updateLinkIdentity(id, "https://amzn.in/d/0iUWQg6V", resolved))
+        assertEquals(resolved.productHash, items.getItem(id)!!.productHash)
+        assertEquals(emptyList<Long>(), items.itemsNeedingLinkResolution(includeUnresolvedShortHashes = true))
+    }
+
+    @Test
+    fun legacyShortLinkHashesAreFoundOnlyWhenRequested() = runTest {
+        val id = items.upsert(WishItem(name = "Pants", price = 440.0, category = firstCategory(), link = "https://dl.flipkart.com/s/IlOuTYNNNN"))
+        items.updateLinkIdentity(id, "https://dl.flipkart.com/s/IlOuTYNNNN", LinkIdentity.cleaned("https://dl.flipkart.com/s/IlOuTYNNNN"))
+        assertEquals(emptyList<Long>(), items.itemsNeedingLinkResolution(includeUnresolvedShortHashes = false))
+        assertEquals(listOf(id), items.itemsNeedingLinkResolution(includeUnresolvedShortHashes = true))
     }
 
     @Test

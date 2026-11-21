@@ -8,6 +8,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.sbdev.example.mywishlist.domain.url.LinkResolutionScheduler
 import com.sbdev.example.mywishlist.reminders.Notifications
 import com.sbdev.example.mywishlist.widget.WidgetUpdater
 import dagger.hilt.android.HiltAndroidApp
@@ -19,6 +20,7 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var widgetUpdater: WidgetUpdater
+    @Inject lateinit var linkResolution: LinkResolutionScheduler
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -27,6 +29,8 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
         super.onCreate()
         Notifications.createChannels(this)
         widgetUpdater.start()
+        // Resolve short links saved offline, restored from backup, or migrated from older versions.
+        linkResolution.schedulePending()
     }
 
     /**

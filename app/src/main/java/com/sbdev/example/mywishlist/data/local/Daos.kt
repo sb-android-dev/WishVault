@@ -62,6 +62,15 @@ interface WishItemDao {
     @Query("UPDATE wish_list_items SET list_id = :listId, updated_at = :now, sync_status = 'PENDING' WHERE id = :id")
     suspend fun moveToList(id: Long, listId: Long, now: Long)
 
+    @Query(
+        "UPDATE wish_list_items SET normalized_url = :normalizedUrl, product_hash = :productHash, " +
+            "updated_at = :now, sync_status = 'PENDING' WHERE id = :id AND item_link = :expectedLink"
+    )
+    suspend fun updateLinkIdentity(id: Long, expectedLink: String, normalizedUrl: String?, productHash: String?, now: Long): Int
+
+    @Query("SELECT id, item_link AS link, normalized_url AS normalizedUrl FROM wish_list_items WHERE item_link != ''")
+    suspend fun getLinks(): List<ItemLinkRow>
+
     @Query("UPDATE wish_list_items SET item_category = :toId, sync_status = 'PENDING' WHERE item_category = :fromId")
     suspend fun reassignCategory(fromId: Long, toId: Long)
 }

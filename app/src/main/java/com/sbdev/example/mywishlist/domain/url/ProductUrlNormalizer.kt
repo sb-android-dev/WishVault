@@ -72,6 +72,21 @@ object ProductUrlNormalizer {
         } ?: generic(host, uri.port, path, params)
     }
 
+    /** Hosts whose links are redirects to the real page and must be resolved before hashing. */
+    private val shortLinkHosts = setOf(
+        "amzn.to", "amzn.in", "amzn.eu", "amzn.asia", "a.co",
+        "fkrt.it", "fkrt.co", "fkrt.cc", "myntr.it",
+        "bit.ly", "tinyurl.com", "t.co", "cutt.ly", "rb.gy", "is.gd", "ow.ly", "shorturl.at",
+    )
+
+    /** True for shortened links (amzn.in/d/…, dl.flipkart.com/s/…, bit.ly/…) that hide the product. */
+    fun isShortLink(input: String): Boolean {
+        val raw = input.trim().takeIf { it.isNotEmpty() } ?: return false
+        val uri = runCatching { URI(if (raw.contains("://")) raw else "https://$raw") }.getOrNull() ?: return false
+        val host = uri.host?.lowercase()?.removePrefix("www.") ?: return false
+        return host in shortLinkHosts || (host == "dl.flipkart.com" && uri.rawPath.orEmpty().startsWith("/s/"))
+    }
+
     /** Convenience: hash of the normalized link, or null if [input] isn't a usable link. */
     fun productHash(input: String): String? = normalize(input)?.productHash
 

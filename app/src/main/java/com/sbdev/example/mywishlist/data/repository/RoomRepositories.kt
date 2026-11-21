@@ -11,6 +11,8 @@ import com.sbdev.example.mywishlist.domain.model.InvalidItemException
 import com.sbdev.example.mywishlist.domain.model.PricePoint
 import com.sbdev.example.mywishlist.domain.model.SyncStatus
 import com.sbdev.example.mywishlist.domain.url.LinkIdentity
+import com.sbdev.example.mywishlist.domain.url.LinkResolutionScheduler
+import com.sbdev.example.mywishlist.domain.url.ProductUrlNormalizer
 import com.sbdev.example.mywishlist.domain.model.WishItem
 import com.sbdev.example.mywishlist.domain.model.Wishlist
 import com.sbdev.example.mywishlist.domain.model.WishlistSummary
@@ -26,6 +28,7 @@ import javax.inject.Singleton
 class RoomWishItemRepository @Inject constructor(
     private val db: WishlistDatabase,
     private val clock: Clock,
+    private val linkResolution: LinkResolutionScheduler,
 ) : WishItemRepository {
 
     private val itemDao = db.itemDao
@@ -46,7 +49,7 @@ class RoomWishItemRepository @Inject constructor(
         if (item.price < 0) throw InvalidItemException("Price can't be negative")
 
         val now = clock.now()
-        return db.withTransaction {
+        val savedId = db.withTransaction {
             val existing = item.id.takeIf { it > 0 }?.let { itemDao.getEntity(it) }
             if (existing == null) {
                 val identity = LinkIdentity.of(item.link)
@@ -90,6 +93,8 @@ class RoomWishItemRepository @Inject constructor(
                 item.id
             }
         }
+        scheduleResolutionIfPending(savedId)
+        return savedId
     }
 
     override suspend fun delete(id: Long): DeletedItem? = db.withTransaction {
@@ -100,10 +105,28 @@ class RoomWishItemRepository @Inject constructor(
     }
 
     override suspend fun restore(deleted: DeletedItem) {
-        db.withTransaction {
+        val id = db.withTransaction {
             val id = itemDao.insert(deleted.item.toEntity())
             historyDao.insertAll(deleted.history.map { it.copy(id = 0, itemId = id).toEntity() })
+            id
         }
+        scheduleResolutionIfPending(id)
+    }
+
+    override suspend fun updateLinkIdentity(id: Long, expectedLink: String, identity: LinkIdentity): Boolean =
+        itemDao.updateLinkIdentity(id, expectedLink, identity.normalizedUrl, identity.productHash, clock.now()) > 0
+
+    override suspend fun itemsNeedingLinkResolution(includeUnresolvedShortHashes: Boolean): List<Long> =
+        itemDao.getLinks().filter { row ->
+            ProductUrlNormalizer.isShortLink(row.link) && (
+                row.normalizedUrl == null ||
+                    (includeUnresolvedShortHashes && ProductUrlNormalizer.isShortLink(row.normalizedUrl))
+                )
+        }.map { it.id }
+
+    private suspend fun scheduleResolutionIfPending(id: Long) {
+        val entity = itemDao.getEntity(id) ?: return
+        if (entity.normalizedUrl == null && ProductUrlNormalizer.isShortLink(entity.link)) linkResolution.schedule(id)
     }
 
     override suspend fun setPurchased(id: Long, purchased: Boolean) {

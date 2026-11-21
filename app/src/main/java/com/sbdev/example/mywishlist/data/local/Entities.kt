@@ -92,6 +92,12 @@ data class WishlistSummaryRow(
     @ColumnInfo(name = "pending_total") val pendingTotal: Double,
 )
 
+data class ItemLinkRow(
+    val id: Long,
+    val link: String,
+    val normalizedUrl: String?,
+)
+
 data class CategoryCountRow(
     @ColumnInfo(name = "category_id") val categoryId: Long,
     val count: Int,

@@ -103,6 +103,28 @@ class ProductUrlNormalizerTest {
     }
 
     @Test
+    fun `detects short links`() {
+        listOf(
+            "https://amzn.in/d/0iUWQg6V", "https://amzn.to/3abc", "http://a.co/d/xyz", "amzn.eu/d/1",
+            "https://dl.flipkart.com/s/IlOuTYNNNN", "https://fkrt.it/abc", "https://myntr.it/xyz",
+            "https://bit.ly/3xyz", "https://www.tinyurl.com/abc",
+        ).forEach { assertEquals(it, true, ProductUrlNormalizer.isShortLink(it)) }
+        listOf(
+            "https://www.amazon.in/dp/B0DK1HNNKH", "https://dl.flipkart.com/dl/x/p/itm1?pid=A",
+            "https://www.flipkart.com/x/p/itm1", "https://example.com/s/abc", "", "not a url",
+        ).forEach { assertEquals(it, false, ProductUrlNormalizer.isShortLink(it)) }
+    }
+
+    @Test
+    fun `link identity is pending for short links until resolved`() {
+        assertEquals(LinkIdentity.None, LinkIdentity.of("https://amzn.in/d/0iUWQg6V"))
+        assertEquals(true, LinkIdentity.of("https://amzn.in/d/0iUWQg6V").isPending)
+        assertEquals("https://amzn.in/d/0iUWQg6V", LinkIdentity.cleaned("https://amzn.in/d/0iUWQg6V?utm_source=x").normalizedUrl)
+        assertEquals("https://www.amazon.in/dp/B0DK1HNNKH", LinkIdentity.of("https://amazon.in/dp/B0DK1HNNKH").normalizedUrl)
+        assertEquals(LinkIdentity.None, LinkIdentity.of(""))
+    }
+
+    @Test
     fun `invalid input returns null`() {
         assertNull(ProductUrlNormalizer.normalize(""))
         assertNull(ProductUrlNormalizer.normalize("   "))
