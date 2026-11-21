@@ -1,6 +1,23 @@
 package com.sbdev.example.mywishlist.ui.editor
 
 import android.Manifest
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.flow.first
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -103,6 +120,22 @@ fun ItemEditorRoot(
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val context = LocalContext.current
+    val windowInfo = LocalWindowInfo.current
+    LaunchedEffect(state.isLoading) {
+        if (state.isLoading) return@LaunchedEffect
+        snapshotFlow { windowInfo.isWindowFocused }.first { it }
+        if (!viewModel.shouldReadClipboard()) return@LaunchedEffect
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        // Checking the description doesn't trigger Android 12+'s "pasted" notice; reading does.
+        val hasText = clipboard?.primaryClipDescription?.let {
+            it.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || it.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST) ||
+                it.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+        } == true
+        val text = if (hasText) runCatching {
+            clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+        }.getOrNull() else null
+        viewModel.onClipboardText(text)
+    }
 
     ItemEditorScreen(
         state = state,
@@ -129,7 +162,19 @@ fun ItemEditorRoot(
         onUseSuggestedImage = viewModel::onUseSuggestedImage,
         onRemoveImage = viewModel::onRemoveImage,
         onImageLoadFailed = viewModel::onImageLoadFailed,
+        onUseClipboardLink = viewModel::onUseClipboardLink,
+        onDismissClipboardLink = viewModel::onDismissClipboardLink,
     )
+
+    state.confirmDuplicate?.let { name ->
+        AlertDialog(
+            onDismissRequest = viewModel::onCancelDuplicate,
+            title = { Text(stringResource(R.string.duplicate_dialog_title)) },
+            text = { Text(stringResource(R.string.duplicate_dialog_message, name)) },
+            confirmButton = { TextButton(onClick = viewModel::onConfirmDuplicate) { Text(stringResource(R.string.duplicate_dialog_add)) } },
+            dismissButton = { TextButton(onClick = viewModel::onCancelDuplicate) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,6 +199,8 @@ fun ItemEditorScreen(
     onUseSuggestedImage: () -> Unit,
     onRemoveImage: () -> Unit,
     onImageLoadFailed: () -> Unit,
+    onUseClipboardLink: () -> Unit,
+    onDismissClipboardLink: () -> Unit,
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val currencySymbol = Money.symbol(LocalCurrency.current)
@@ -187,6 +234,10 @@ fun ItemEditorScreen(
         ) {
             PhotoSection(state, onPickPhoto, onTakePhoto, onUseSuggestedImage, onRemoveImage, onImageLoadFailed)
 
+            AnimatedVisibility(visible = state.clipboardLink != null) {
+                state.clipboardLink?.let { ClipboardSuggestion(it, onUseClipboardLink, onDismissClipboardLink) }
+            }
+
             OutlinedTextField(
                 value = state.link,
                 onValueChange = onLinkChange,
@@ -202,11 +253,15 @@ fun ItemEditorScreen(
                     }
                 },
                 supportingText = {
-                    Text(
-                        stringResource(
-                            if (state.previewStatus == PreviewStatus.FAILED) R.string.link_fetch_failed else R.string.link_hint
+                    when {
+                        state.previewStatus == PreviewStatus.LOADING -> Text(stringResource(R.string.link_fetching))
+                        state.previewStatus == PreviewStatus.FAILED -> Text(stringResource(R.string.link_fetch_failed))
+                        state.duplicateOf != null -> Text(
+                            stringResource(R.string.link_duplicate, state.duplicateOf),
+                            color = MaterialTheme.colorScheme.tertiary,
                         )
-                    )
+                        else -> Text(stringResource(R.string.link_hint))
+                    }
                 },
                 isError = state.previewStatus == PreviewStatus.FAILED,
                 singleLine = true,
@@ -214,6 +269,9 @@ fun ItemEditorScreen(
                 keyboardActions = KeyboardActions(onGo = { onFetchPreview() }),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (state.previewStatus == PreviewStatus.LOADING) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+            }
 
             OutlinedTextField(
                 value = state.name,
@@ -367,6 +425,8 @@ private fun PhotoSection(
                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), CircleShape),
                 ) { Icon(Icons.Filled.Close, stringResource(R.string.action_remove_photo)) }
+            } else if (state.previewStatus == PreviewStatus.LOADING) {
+                CircularProgressIndicator(Modifier.size(32.dp))
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
@@ -400,6 +460,38 @@ private fun PhotoSection(
                     leadingIcon = { Icon(Icons.Outlined.Image, null, Modifier.size(18.dp)) },
                 )
             }
+        }
+    }
+}
+
+/** Offers a link found on the clipboard; nothing is filled in until the user taps "Use". */
+@Composable
+private fun ClipboardSuggestion(url: String, onUse: () -> Unit, onDismiss: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.ContentPaste, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.clipboard_link_title), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    url.removePrefix("https://").removePrefix("http://").removePrefix("www."),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // The default text-button color (primary) is low-contrast on this green card.
+            TextButton(
+                onClick = onUse,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSecondaryContainer),
+            ) { Text(stringResource(R.string.clipboard_link_use), fontWeight = FontWeight.Bold) }
+            IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, stringResource(R.string.clipboard_link_dismiss)) }
         }
     }
 }

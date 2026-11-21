@@ -156,6 +156,9 @@ class RoomWishItemRepository @Inject constructor(
             change
         }
 
+    override suspend fun findByProductHash(productHash: String): List<WishItem> =
+        itemDao.getByProductHash(productHash).map { it.toDomain() }
+
     override suspend fun markDropSeen(id: Long) = itemDao.markDropSeen(id)
 
     override suspend fun dismissDropAlert(id: Long) = itemDao.setAlertDismissed(id, true)

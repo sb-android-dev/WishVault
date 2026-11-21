@@ -76,6 +76,10 @@ interface WishItemDao {
     )
     suspend fun getDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItemWithCategory>
 
+    @Transaction
+    @Query("SELECT * FROM wish_list_items WHERE product_hash = :productHash")
+    suspend fun getByProductHash(productHash: String): List<WishItemWithCategory>
+
     @Query("UPDATE wish_list_items SET has_unread_drop = 0, sync_status = 'PENDING' WHERE id = :id AND has_unread_drop = 1")
     suspend fun markDropSeen(id: Long)
 

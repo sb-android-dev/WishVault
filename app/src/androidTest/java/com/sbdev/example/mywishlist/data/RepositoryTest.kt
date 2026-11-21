@@ -240,6 +240,16 @@ class RepositoryTest {
     }
 
     @Test
+    fun findsItemsForTheSameProductAcrossLinkVariants() = runTest {
+        val id = items.upsert(WishItem(name = "Converter", price = 599.0, category = firstCategory(), link = "https://www.amazon.in/Ambrane/dp/B0DK1HNNKH/ref=sr_1_1"))
+        items.upsert(WishItem(name = "Other", price = 1.0, category = firstCategory(), link = "https://www.amazon.in/dp/B0CHX1W1XY"))
+
+        val hash = LinkIdentity.of("https://amazon.in/dp/B0DK1HNNKH?tag=aff-21&utm_source=share").productHash!!
+        assertEquals(listOf(id), items.findByProductHash(hash).map { it.id })
+        assertEquals(emptyList<Long>(), items.findByProductHash(LinkIdentity.of("https://shop.example.com/x").productHash!!).map { it.id })
+    }
+
+    @Test
     fun deleteAndRestoreKeepsHistory() = runTest {
         val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = firstCategory()))
         items.upsert(items.getItem(id)!!.copy(price = 90.0))

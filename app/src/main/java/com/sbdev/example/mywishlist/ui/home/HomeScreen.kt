@@ -96,6 +96,7 @@ import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Surface
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextDecoration
 import com.sbdev.example.mywishlist.domain.StoreInfo
@@ -246,11 +247,15 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
+            val addLabel = stringResource(R.string.action_add_item)
             ExtendedFloatingActionButton(
                 onClick = onAddItem,
                 expanded = fabExpanded,
                 icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text(stringResource(R.string.action_add_item)) },
+                text = { Text(addLabel) },
+                // The animated label isn't exposed to accessibility services, so label the button itself
+                // (otherwise TalkBack announces an unlabelled button, also when the FAB is collapsed).
+                modifier = Modifier.semantics { contentDescription = addLabel },
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },

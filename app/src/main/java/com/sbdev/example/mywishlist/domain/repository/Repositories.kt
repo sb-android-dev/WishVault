@@ -51,6 +51,9 @@ interface WishItemRepository {
      */
     suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange
 
+    /** Items whose link identifies the same product (see `ProductUrlNormalizer`). */
+    suspend fun findByProductHash(productHash: String): List<WishItem>
+
     /** The user has seen the current price drop (opened the deal or the item). */
     suspend fun markDropSeen(id: Long)
 

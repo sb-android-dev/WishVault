@@ -86,6 +86,14 @@
     <string name="section_tracking">Price &amp; date tracking</string>
     <string name="link_hint">Tap ✨ to fill in the name and photo from the page</string>
     <string name="link_fetch_failed">Couldn\'t load details from this link</string>
+    <string name="link_fetching">Fetching name, photo and price…</string>
+    <string name="link_duplicate">Already in your wishlist as \u201c%1$s\u201d</string>
+    <string name="clipboard_link_title">Link copied</string>
+    <string name="duplicate_dialog_title">Already in your wishlist</string>
+    <string name="duplicate_dialog_message">This product is already saved as \u201c%1$s\u201d. Add it again?</string>
+    <string name="duplicate_dialog_add">Add anyway</string>
+    <string name="clipboard_link_use">Use</string>
+    <string name="clipboard_link_dismiss">Ignore copied link</string>
     <string name="action_fetch_details">Fetch details from link</string>
     <string name="target_price_hint">You\'ll see a badge when the price drops to this</string>
     <string name="target_date_hint">You\'ll get a reminder the day before</string>

@@ -24,6 +24,7 @@ open class StubWishItemRepository : WishItemRepository {
     override suspend fun itemsNeedingLinkResolution(includeUnresolvedShortHashes: Boolean): List<Long> = unused()
     override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItem> = unused()
     override suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange = unused()
+    override suspend fun findByProductHash(productHash: String): List<WishItem> = unused()
     override suspend fun markDropSeen(id: Long): Unit = unused()
     override suspend fun dismissDropAlert(id: Long): Unit = unused()
     override suspend fun restoreDropAlert(id: Long): Unit = unused()
