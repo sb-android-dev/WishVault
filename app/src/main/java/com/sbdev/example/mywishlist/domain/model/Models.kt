@@ -36,10 +36,20 @@ data class WishlistSummary(
     val pendingTotal: Double,
 )
 
+/** Cloud-sync state of a local record (Phase 3). Any local change makes a record [PENDING]. */
+enum class SyncStatus {
+    PENDING, SYNCED;
+
+    companion object {
+        fun fromName(name: String?): SyncStatus = entries.firstOrNull { it.name == name } ?: PENDING
+    }
+}
+
 data class WishItem(
     val id: Long = 0,
     val listId: Long = Wishlist.DEFAULT_ID,
     val name: String,
+    /** Current price (stored in the legacy `item_price` column). */
     val price: Double,
     val category: Category,
     val note: String = "",
@@ -54,6 +64,23 @@ data class WishItem(
     val targetPrice: Double? = null,
     /** Remote URL or local `file://` / `content://` URI. */
     val imageUrl: String? = null,
+    /** Price when the item was added. */
+    val initialPrice: Double = price,
+    /** Price before the most recent change, or null if it never changed. */
+    val previousPrice: Double? = null,
+    /** ISO 4217 code the prices are in; null means "the app's currency setting". */
+    val currency: String? = null,
+    /** Cleaned product link (see `ProductUrlNormalizer`); null until computed or resolved. */
+    val normalizedUrl: String? = null,
+    /** SHA-256 product identity used for deduplication; null until computed or resolved. */
+    val productHash: String? = null,
+    /** A tracked price drop the user hasn't looked at yet. */
+    val hasUnreadDrop: Boolean = false,
+    /** The user dismissed the current price-drop alert. */
+    val isAlertDismissed: Boolean = false,
+    /** Last automated price check, or null if never checked. */
+    val lastCheckedAt: Long? = null,
+    val syncStatus: SyncStatus = SyncStatus.PENDING,
 ) {
     val isAtTargetPrice: Boolean get() = targetPrice != null && price <= targetPrice
 }

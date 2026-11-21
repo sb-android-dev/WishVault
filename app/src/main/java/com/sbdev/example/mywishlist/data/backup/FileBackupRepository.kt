@@ -9,7 +9,9 @@ import com.sbdev.example.mywishlist.data.local.WishItemEntity
 import com.sbdev.example.mywishlist.data.local.WishlistDatabase
 import com.sbdev.example.mywishlist.data.local.WishlistEntity
 import com.sbdev.example.mywishlist.data.local.insertDefaultWishlist
+import com.sbdev.example.mywishlist.domain.model.SyncStatus
 import com.sbdev.example.mywishlist.domain.repository.BackupRepository
+import com.sbdev.example.mywishlist.domain.url.LinkIdentity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -59,6 +61,13 @@ data class BackupItem(
     val targetDate: Long? = null,
     val targetPrice: Double? = null,
     val imageUrl: String? = null,
+    // Added with database v7; optional so older backups still restore.
+    val initialPrice: Double? = null,
+    val previousPrice: Double? = null,
+    val currency: String? = null,
+    val hasUnreadDrop: Boolean = false,
+    val isAlertDismissed: Boolean = false,
+    val lastCheckedAt: Long? = null,
 )
 
 /**
@@ -142,6 +151,8 @@ class FileBackupRepository @Inject constructor(
                     purchasedAt = i.purchasedAt, createdAt = i.createdAt, updatedAt = i.updatedAt,
                     targetDate = i.targetDate, targetPrice = i.targetPrice,
                     imageUrl = i.imageUrl?.takeIf { it.startsWith("http") },
+                    initialPrice = i.initialPrice, previousPrice = i.previousPrice, currency = i.currency,
+                    hasUnreadDrop = i.hasUnreadDrop, isAlertDismissed = i.isAlertDismissed, lastCheckedAt = i.lastCheckedAt,
                 )
             },
             priceHistory = db.priceHistoryDao.getAll().map { BackupPrice(it.itemId, it.price, it.recordedAt) },
@@ -165,6 +176,7 @@ class FileBackupRepository @Inject constructor(
             db.categoryDao.insertAll(backup.categories.map { CategoryEntity(it.id, it.name, it.color, it.background, it.icon) })
             db.itemDao.insertAll(
                 backup.items.map { i ->
+                    val identity = LinkIdentity.of(i.link)
                     WishItemEntity(
                         id = i.id, name = i.name, price = i.price,
                         categoryId = if (i.categoryId in categoryIds) i.categoryId else fallbackCategory!!,
@@ -173,6 +185,10 @@ class FileBackupRepository @Inject constructor(
                         priority = i.priority.coerceIn(0, 2), isPurchased = i.isPurchased, purchasedAt = i.purchasedAt,
                         createdAt = i.createdAt, updatedAt = i.updatedAt, targetDate = i.targetDate,
                         targetPrice = i.targetPrice, imageUrl = i.imageUrl,
+                        initialPrice = i.initialPrice ?: i.price, previousPrice = i.previousPrice, currency = i.currency,
+                        normalizedUrl = identity.normalizedUrl, productHash = identity.productHash,
+                        hasUnreadDrop = i.hasUnreadDrop, isAlertDismissed = i.isAlertDismissed,
+                        lastCheckedAt = i.lastCheckedAt, syncStatus = SyncStatus.PENDING.name,
                     )
                 }
             )

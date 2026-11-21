@@ -9,6 +9,8 @@ import com.sbdev.example.mywishlist.domain.model.Category
 import com.sbdev.example.mywishlist.domain.model.DeletedItem
 import com.sbdev.example.mywishlist.domain.model.InvalidItemException
 import com.sbdev.example.mywishlist.domain.model.PricePoint
+import com.sbdev.example.mywishlist.domain.model.SyncStatus
+import com.sbdev.example.mywishlist.domain.url.LinkIdentity
 import com.sbdev.example.mywishlist.domain.model.WishItem
 import com.sbdev.example.mywishlist.domain.model.Wishlist
 import com.sbdev.example.mywishlist.domain.model.WishlistSummary
@@ -47,11 +49,41 @@ class RoomWishItemRepository @Inject constructor(
         return db.withTransaction {
             val existing = item.id.takeIf { it > 0 }?.let { itemDao.getEntity(it) }
             if (existing == null) {
-                val id = itemDao.insert(item.copy(id = 0, createdAt = now, updatedAt = now).toEntity())
+                val identity = LinkIdentity.of(item.link)
+                val new = item.copy(
+                    id = 0,
+                    createdAt = now,
+                    updatedAt = now,
+                    initialPrice = item.price,
+                    previousPrice = null,
+                    normalizedUrl = identity.normalizedUrl,
+                    productHash = identity.productHash,
+                    syncStatus = SyncStatus.PENDING,
+                )
+                val id = itemDao.insert(new.toEntity())
                 historyDao.insert(PriceHistoryEntity(itemId = id, price = item.price, recordedAt = now))
                 id
             } else {
-                itemDao.update(item.copy(createdAt = existing.createdAt, updatedAt = now).toEntity())
+                val identity = if (existing.link != item.link || existing.normalizedUrl == null) {
+                    LinkIdentity.of(item.link)
+                } else {
+                    LinkIdentity(existing.normalizedUrl, existing.productHash)
+                }
+                val updated = item.copy(
+                    createdAt = existing.createdAt,
+                    updatedAt = now,
+                    initialPrice = existing.initialPrice,
+                    previousPrice = if (existing.price != item.price) existing.price else existing.previousPrice,
+                    currency = item.currency ?: existing.currency,
+                    normalizedUrl = identity.normalizedUrl,
+                    productHash = identity.productHash,
+                    // Owned by background price checks; never overwrite them from a possibly stale copy.
+                    hasUnreadDrop = existing.hasUnreadDrop,
+                    isAlertDismissed = existing.isAlertDismissed,
+                    lastCheckedAt = existing.lastCheckedAt,
+                    syncStatus = SyncStatus.PENDING,
+                )
+                itemDao.update(updated.toEntity())
                 if (existing.price != item.price) {
                     historyDao.insert(PriceHistoryEntity(itemId = item.id, price = item.price, recordedAt = now))
                 }

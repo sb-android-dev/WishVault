@@ -56,13 +56,13 @@ interface WishItemDao {
     @Query("DELETE FROM wish_list_items")
     suspend fun deleteAll()
 
-    @Query("UPDATE wish_list_items SET is_purchased = :purchased, purchased_at = :purchasedAt, updated_at = :now WHERE id = :id")
+    @Query("UPDATE wish_list_items SET is_purchased = :purchased, purchased_at = :purchasedAt, updated_at = :now, sync_status = 'PENDING' WHERE id = :id")
     suspend fun setPurchased(id: Long, purchased: Boolean, purchasedAt: Long?, now: Long)
 
-    @Query("UPDATE wish_list_items SET list_id = :listId, updated_at = :now WHERE id = :id")
+    @Query("UPDATE wish_list_items SET list_id = :listId, updated_at = :now, sync_status = 'PENDING' WHERE id = :id")
     suspend fun moveToList(id: Long, listId: Long, now: Long)
 
-    @Query("UPDATE wish_list_items SET item_category = :toId WHERE item_category = :fromId")
+    @Query("UPDATE wish_list_items SET item_category = :toId, sync_status = 'PENDING' WHERE item_category = :fromId")
     suspend fun reassignCategory(fromId: Long, toId: Long)
 }
 

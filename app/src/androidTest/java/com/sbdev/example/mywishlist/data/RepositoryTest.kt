@@ -10,6 +10,8 @@ import com.sbdev.example.mywishlist.data.repository.RoomCategoryRepository
 import com.sbdev.example.mywishlist.data.repository.RoomWishItemRepository
 import com.sbdev.example.mywishlist.data.repository.RoomWishlistRepository
 import com.sbdev.example.mywishlist.domain.model.Category
+import com.sbdev.example.mywishlist.domain.model.SyncStatus
+import com.sbdev.example.mywishlist.domain.url.ProductUrlNormalizer
 import com.sbdev.example.mywishlist.domain.model.WishItem
 import com.sbdev.example.mywishlist.domain.model.Wishlist
 import kotlinx.coroutines.flow.first
@@ -64,6 +66,60 @@ class RepositoryTest {
         val history = items.observePriceHistory(id).first()
         assertEquals(listOf(100.0, 80.0), history.map { it.price })
         assertEquals(1_000L, items.getItem(id)!!.createdAt) // createdAt preserved on update
+    }
+
+    @Test
+    fun newItemSetsInitialPriceIdentityAndPendingSync() = runTest {
+        val id = items.upsert(
+            WishItem(
+                name = "Track pants", price = 440.0, category = firstCategory(),
+                link = "https://www.flipkart.com/hrx/p/itmcb3376dd91ea7?pid=TKPH4ZMPYVEPJ87G&lid=X&otracker=search",
+            )
+        )
+        val saved = items.getItem(id)!!
+        assertEquals(440.0, saved.initialPrice, 0.0)
+        assertNull(saved.previousPrice)
+        assertEquals("https://www.flipkart.com/hrx/p/itmcb3376dd91ea7?pid=TKPH4ZMPYVEPJ87G", saved.normalizedUrl)
+        assertEquals(
+            ProductUrlNormalizer.productHash("https://flipkart.com/other-slug/p/itmcb3376dd91ea7?pid=TKPH4ZMPYVEPJ87G"),
+            saved.productHash,
+        )
+        assertEquals(SyncStatus.PENDING, saved.syncStatus)
+    }
+
+    @Test
+    fun priceChangeTracksPreviousAndKeepsInitial() = runTest {
+        val id = items.upsert(WishItem(name = "Lamp", price = 500.0, category = firstCategory()))
+        items.upsert(items.getItem(id)!!.copy(price = 450.0))
+        items.upsert(items.getItem(id)!!.copy(note = "desk")) // no price change: previous stays
+        val saved = items.getItem(id)!!
+        assertEquals(500.0, saved.initialPrice, 0.0)
+        assertEquals(500.0, saved.previousPrice!!, 0.0)
+        assertEquals(450.0, saved.price, 0.0)
+    }
+
+    @Test
+    fun linkChangeRecomputesIdentityAndRemovingLinkClearsIt() = runTest {
+        val id = items.upsert(WishItem(name = "Phone", price = 1.0, category = firstCategory(), link = "https://amazon.in/dp/B0CHX1W1XY"))
+        items.upsert(items.getItem(id)!!.copy(link = "https://amazon.in/dp/B0DK1HNNKH?tag=a-21"))
+        assertEquals("https://www.amazon.in/dp/B0DK1HNNKH", items.getItem(id)!!.normalizedUrl)
+        items.upsert(items.getItem(id)!!.copy(link = ""))
+        assertNull(items.getItem(id)!!.productHash)
+    }
+
+    @Test
+    fun staleCopyDoesNotOverwriteBackgroundFields() = runTest {
+        val id = items.upsert(WishItem(name = "Phone", price = 100.0, category = firstCategory()))
+        val stale = items.getItem(id)!!
+        // A background price check flags a drop after the editor loaded the item.
+        db.openHelper.writableDatabase.execSQL(
+            "UPDATE wish_list_items SET has_unread_drop = 1, last_checked_at = 42 WHERE id = ?", arrayOf<Any>(id)
+        )
+        items.upsert(stale.copy(note = "edited"))
+        val saved = items.getItem(id)!!
+        assertEquals(true, saved.hasUnreadDrop)
+        assertEquals(42L, saved.lastCheckedAt)
+        assertEquals("edited", saved.note)
     }
 
     @Test
