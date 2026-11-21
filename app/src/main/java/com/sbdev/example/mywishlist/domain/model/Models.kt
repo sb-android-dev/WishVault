@@ -125,8 +125,10 @@ data class ItemQuery(
     val categoryIds: Set<Long> = emptySet(),
     val status: StatusFilter = StatusFilter.ACTIVE,
     val sort: SortOrder = SortOrder.NEWEST,
+    /** [com.sbdev.example.mywishlist.domain.StoreInfo.key]s to show; empty = all stores. */
+    val storeKeys: Set<String> = emptySet(),
 ) {
-    val hasFilters: Boolean get() = search.isNotBlank() || categoryIds.isNotEmpty()
+    val hasFilters: Boolean get() = search.isNotBlank() || categoryIds.isNotEmpty() || storeKeys.isNotEmpty()
 }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -137,6 +139,8 @@ data class AppSettings(
     val currencyCode: String = "INR",
     val selectedListId: Long = Wishlist.DEFAULT_ID,
     val sortOrder: SortOrder = SortOrder.NEWEST,
+    /** Show Home as a two-column grid instead of a list. */
+    val gridLayout: Boolean = false,
 )
 
 class InvalidItemException(message: String) : Exception(message)

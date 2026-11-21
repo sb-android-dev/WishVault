@@ -3,6 +3,7 @@ package com.sbdev.example.mywishlist.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sbdev.example.mywishlist.core.Money
+import com.sbdev.example.mywishlist.domain.StoreInfo
 import com.sbdev.example.mywishlist.domain.applyQuery
 import com.sbdev.example.mywishlist.domain.model.AppSettings
 import com.sbdev.example.mywishlist.domain.model.Category
@@ -52,6 +53,9 @@ data class HomeUiState(
     val shownTotal: Double = 0.0,
     /** Unread, undismissed price drops in this list, biggest drop first. */
     val priceDrops: List<WishItem> = emptyList(),
+    /** Stores that items in this list link to, most items first (for the store filter). */
+    val stores: List<StoreInfo> = emptyList(),
+    val gridLayout: Boolean = false,
 )
 
 sealed interface HomeEvent {
@@ -64,6 +68,7 @@ sealed interface HomeEvent {
 private data class LocalFilters(
     val search: String = "",
     val categoryIds: Set<Long> = emptySet(),
+    val storeKeys: Set<String> = emptySet(),
     val status: StatusFilter = StatusFilter.ACTIVE,
 )
 
@@ -97,9 +102,15 @@ class HomeViewModel @Inject constructor(
         categoryRepository.observeCategories(),
         listItems,
         filters,
-        settings.map { it.sortOrder }.distinctUntilChanged(),
-    ) { (listId, allLists), categories, items, f, sort ->
-        val query = ItemQuery(f.search, f.categoryIds, f.status, sort)
+        settings.map { it.sortOrder to it.gridLayout }.distinctUntilChanged(),
+    ) { (listId, allLists), categories, items, f, (sort, grid) ->
+        val stores = items.mapNotNull { StoreInfo.of(it) }
+            .groupingBy { it }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<StoreInfo, Int>> { it.value }.thenBy { it.key.name })
+            .map { it.key }
+        // Drop selected stores that no longer exist in this list.
+        val storeKeys = f.storeKeys.filterTo(mutableSetOf()) { key -> stores.any { it.key == key } }
+        val query = ItemQuery(f.search, f.categoryIds, f.status, sort, storeKeys)
         val shown = items.applyQuery(query)
         val pending = items.filterNot { it.isPurchased }
         val purchased = items.filter { it.isPurchased }
@@ -118,6 +129,8 @@ class HomeViewModel @Inject constructor(
             shownTotal = shown.sumOf { it.price },
             priceDrops = items.filter { it.hasActiveDropAlert }
                 .sortedWith(compareByDescending<WishItem> { it.priceDropPercent }.thenByDescending { it.priceDrop }),
+            stores = stores,
+            gridLayout = grid,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -127,7 +140,15 @@ class HomeViewModel @Inject constructor(
         it.copy(categoryIds = if (id in it.categoryIds) it.categoryIds - id else it.categoryIds + id)
     }
 
-    fun onClearFilters() = filters.update { it.copy(search = "", categoryIds = emptySet()) }
+    fun onToggleStore(key: String) = filters.update {
+        it.copy(storeKeys = if (key in it.storeKeys) it.storeKeys - key else it.storeKeys + key)
+    }
+
+    fun onClearFilters() = filters.update { it.copy(search = "", categoryIds = emptySet(), storeKeys = emptySet()) }
+
+    fun onToggleLayout() {
+        viewModelScope.launch { settingsRepository.setGridLayout(!state.value.gridLayout) }
+    }
 
     fun onStatusChange(status: StatusFilter) = filters.update { it.copy(status = status) }
 
@@ -136,7 +157,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onSelectList(id: Long) {
-        filters.update { it.copy(categoryIds = emptySet(), search = "") }
+        filters.update { it.copy(categoryIds = emptySet(), storeKeys = emptySet(), search = "") }
         viewModelScope.launch { settingsRepository.setSelectedList(id) }
     }
 

@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -85,6 +83,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextDecoration
+import com.sbdev.example.mywishlist.domain.StoreInfo
+import com.sbdev.example.mywishlist.ui.components.ItemImage
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -162,6 +177,8 @@ fun HomeRoot(
         snackbarHostState = snackbar,
         onSearchChange = viewModel::onSearchChange,
         onToggleCategory = viewModel::onToggleCategory,
+        onToggleStore = viewModel::onToggleStore,
+        onToggleLayout = viewModel::onToggleLayout,
         onClearFilters = viewModel::onClearFilters,
         onStatusChange = viewModel::onStatusChange,
         onSortChange = viewModel::onSortChange,
@@ -192,6 +209,8 @@ fun HomeScreen(
     snackbarHostState: SnackbarHostState,
     onSearchChange: (String) -> Unit,
     onToggleCategory: (Long) -> Unit,
+    onToggleStore: (String) -> Unit,
+    onToggleLayout: () -> Unit,
     onClearFilters: () -> Unit,
     onStatusChange: (StatusFilter) -> Unit,
     onSortChange: (SortOrder) -> Unit,
@@ -209,8 +228,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    val listState = rememberLazyListState()
-    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val gridState = rememberLazyGridState()
+    val fabExpanded by remember { derivedStateOf { gridState.firstVisibleItemIndex == 0 } }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -236,18 +255,21 @@ fun HomeScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        LazyColumn(
-            state = listState,
+        // One lazy grid for both layouts (1 or 2 columns); header rows span the full width.
+        val full: (LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(if (state.gridLayout) 2 else 1),
+            state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = padding.calculateTopPadding(),
                 bottom = padding.calculateBottomPadding() + 88.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (state.gridLayout) 12.dp else 8.dp),
         ) {
             // Always present (empty when there are no drops): inserting it above the summary later
             // would make the list keep the summary anchored and scroll the new alerts out of view.
-            item(key = "price_drops") {
+            item(key = "price_drops", span = full) {
                 PriceDropAlerts(
                     drops = state.priceDrops,
                     onOpenItem = { onOpenItem(it.id) },
@@ -256,17 +278,26 @@ fun HomeScreen(
                     modifier = Modifier.animateContentSize(),
                 )
             }
-            item(key = "summary") { SummaryCard(state) }
-            item(key = "search") {
-                SearchField(state.query.search, onSearchChange)
-            }
-            item(key = "status") { StatusSelector(state.query.status, onStatusChange) }
-            item(key = "chips") {
-                FilterRow(state.categories, state.query.categoryIds, state.query.sort, onToggleCategory, onSortChange)
+            item(key = "summary", span = full) { SummaryCard(state) }
+            item(key = "search", span = full) { SearchField(state.query.search, onSearchChange) }
+            item(key = "status", span = full) { StatusSelector(state.query.status, onStatusChange) }
+            item(key = "chips", span = full) {
+                FilterRow(
+                    categories = state.categories,
+                    selectedCategories = state.query.categoryIds,
+                    stores = state.stores,
+                    selectedStores = state.query.storeKeys,
+                    sort = state.query.sort,
+                    gridLayout = state.gridLayout,
+                    onToggleCategory = onToggleCategory,
+                    onToggleStore = onToggleStore,
+                    onSortChange = onSortChange,
+                    onToggleLayout = onToggleLayout,
+                )
             }
 
             if (state.query.hasFilters && state.items.isNotEmpty()) {
-                item(key = "filtered") {
+                item(key = "filtered", span = full) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -283,7 +314,7 @@ fun HomeScreen(
             }
 
             if (state.items.isEmpty() && !state.isLoading) {
-                item(key = "empty") {
+                item(key = "empty", span = full) {
                     when {
                         state.query.hasFilters -> EmptyState(
                             Icons.Outlined.FilterListOff,
@@ -307,14 +338,21 @@ fun HomeScreen(
                 }
             }
 
-            items(state.items, key = { it.id }) { item ->
-                SwipeableItem(
-                    item = item,
-                    onDelete = { onDelete(item) },
-                    onTogglePurchased = { onTogglePurchased(item) },
-                    onClick = { onOpenItem(item.id) },
-                    modifier = Modifier.animateItem().padding(horizontal = 16.dp),
-                )
+            itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
+                if (state.gridLayout) {
+                    // 16dp outer margins, 12dp gutter between the two columns.
+                    val edges = if (index % 2 == 0) Modifier.padding(start = 16.dp, end = 6.dp)
+                    else Modifier.padding(start = 6.dp, end = 16.dp)
+                    GridItemCard(item, onClick = { onOpenItem(item.id) }, modifier = Modifier.animateItem().then(edges))
+                } else {
+                    SwipeableItem(
+                        item = item,
+                        onDelete = { onDelete(item) },
+                        onTogglePurchased = { onTogglePurchased(item) },
+                        onClick = { onOpenItem(item.id) },
+                        modifier = Modifier.animateItem().padding(horizontal = 16.dp),
+                    )
+                }
             }
         }
     }
@@ -483,17 +521,31 @@ fun sortLabel(sort: SortOrder): String = stringResource(
 @Composable
 private fun FilterRow(
     categories: List<Category>,
-    selected: Set<Long>,
+    selectedCategories: Set<Long>,
+    stores: List<StoreInfo>,
+    selectedStores: Set<String>,
     sort: SortOrder,
+    gridLayout: Boolean,
     onToggleCategory: (Long) -> Unit,
+    onToggleStore: (String) -> Unit,
     onSortChange: (SortOrder) -> Unit,
+    onToggleLayout: () -> Unit,
 ) {
     var sortMenu by remember { mutableStateOf(false) }
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(start = 8.dp, end = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        item {
+        item(key = "layout") {
+            IconButton(onClick = onToggleLayout) {
+                Icon(
+                    if (gridLayout) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
+                    stringResource(if (gridLayout) R.string.action_show_list else R.string.action_show_grid),
+                )
+            }
+        }
+        item(key = "sort") {
             Box {
                 FilterChip(
                     selected = false,
@@ -513,16 +565,26 @@ private fun FilterRow(
                 }
             }
         }
-        items(categories, key = { it.id }) { category ->
-            val isSelected = category.id in selected
+        items(stores, key = { "store_${it.key}" }) { store ->
             FilterChip(
-                selected = isSelected,
+                selected = store.key in selectedStores,
+                onClick = { onToggleStore(store.key) },
+                label = { Text(store.name) },
+                leadingIcon = { Icon(Icons.Outlined.Storefront, null, Modifier.size(16.dp)) },
+            )
+        }
+        if (stores.isNotEmpty() && categories.isNotEmpty()) {
+            item(key = "divider") {
+                VerticalDivider(Modifier.height(24.dp))
+            }
+        }
+        items(categories, key = { "category_${it.id}" }) { category ->
+            FilterChip(
+                selected = category.id in selectedCategories,
                 onClick = { onToggleCategory(category.id) },
                 label = { Text(category.name) },
                 leadingIcon = {
-                    Box(
-                        Modifier.size(10.dp).background(Color(category.color), RoundedCornerShape(50))
-                    )
+                    Box(Modifier.size(10.dp).background(Color(category.color), RoundedCornerShape(50)))
                 },
                 colors = FilterChipDefaults.filterChipColors(),
             )
@@ -597,18 +659,103 @@ private fun ItemCard(item: WishItem, onClick: () -> Unit) {
                     color = if (item.isPurchased) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    item.category.name,
+                    listOfNotNull(item.category.name, StoreInfo.of(item)?.name).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 ItemBadges(item)
             }
             Spacer(Modifier.width(8.dp))
+            PriceColumn(item, horizontalAlignment = Alignment.End)
+        }
+    }
+}
+
+/** Current price; for a dropped price also the previous price struck through and a -N% pill. */
+@Composable
+private fun PriceColumn(item: WishItem, horizontalAlignment: Alignment.Horizontal, showPill: Boolean = true) {
+    val previous = item.previousPrice.takeIf { !item.isPurchased && item.priceDrop != null }
+    val percent = item.priceDropPercent
+    val description = if (previous != null) {
+        stringResource(R.string.price_dropped_description, money(item.price), money(previous))
+    } else {
+        money(item.price)
+    }
+    Column(
+        horizontalAlignment = horizontalAlignment,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+    ) {
+        Text(money(item.price), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (previous != null) {
             Text(
-                money(item.price),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                money(previous),
+                style = MaterialTheme.typography.bodySmall,
+                textDecoration = TextDecoration.LineThrough,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (showPill && percent != null) DropPill(percent, Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun DropPill(percent: Int, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(50),
+        modifier = modifier,
+    ) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Outlined.TrendingDown, null, Modifier.size(12.dp))
+            Spacer(Modifier.width(2.dp))
+            Text(stringResource(R.string.drop_alert_percent, percent), style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** Grid layout card: photo first, drop pill over it, then name, store and prices. */
+@Composable
+private fun GridItemCard(item: WishItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Box {
+            ItemImage(item.imageUrl, item.category, Modifier.fillMaxWidth().aspectRatio(1f))
+            val percent = item.priceDropPercent
+            if (!item.isPurchased && percent != null) {
+                DropPill(percent, Modifier.align(Alignment.TopStart).padding(8.dp))
+            }
+            if (item.isPurchased) {
+                SmallBadge(
+                    stringResource(R.string.badge_purchased),
+                    MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer,
+                    icon = Icons.Filled.Check,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                )
+            }
+        }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                item.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                StoreInfo.of(item)?.name ?: item.category.name,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            PriceColumn(item, horizontalAlignment = Alignment.Start, showPill = false)
         }
     }
 }

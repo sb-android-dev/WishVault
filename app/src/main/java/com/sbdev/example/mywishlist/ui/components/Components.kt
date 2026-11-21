@@ -135,6 +135,36 @@ fun ItemThumbnail(imageUrl: String?, category: Category, modifier: Modifier = Mo
     }
 }
 
+/** Item photo filling [modifier] (e.g. a square grid cell); the category icon when there's none. */
+@Composable
+fun ItemImage(imageUrl: String?, category: Category, modifier: Modifier = Modifier) {
+    val placeholder = @Composable {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color(category.color).copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                CategoryIcons.of(category.iconKey), null,
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                modifier = Modifier.size(48.dp),
+            )
+        }
+    }
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+        if (imageUrl.isNullOrBlank()) {
+            placeholder()
+        } else {
+            SubcomposeAsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                error = { placeholder() },
+            )
+        }
+    }
+}
+
 @Composable
 fun priorityLabel(priority: Priority): String = when (priority) {
     Priority.LOW -> stringResource(R.string.priority_low)

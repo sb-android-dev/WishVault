@@ -84,6 +84,7 @@ interface SettingsRepository {
     suspend fun setCurrency(code: String)
     suspend fun setSelectedList(id: Long)
     suspend fun setSortOrder(order: SortOrder)
+    suspend fun setGridLayout(enabled: Boolean)
 }
 
 interface BackupRepository {
