@@ -10,6 +10,7 @@ import com.sbdev.example.mywishlist.domain.model.ThemeMode
 import com.sbdev.example.mywishlist.domain.model.WishItem
 import com.sbdev.example.mywishlist.domain.model.Wishlist
 import com.sbdev.example.mywishlist.domain.model.WishlistSummary
+import com.sbdev.example.mywishlist.domain.url.LinkIdentity
 import kotlinx.coroutines.flow.Flow
 
 interface WishItemRepository {
@@ -26,6 +27,19 @@ interface WishItemRepository {
     suspend fun moveToList(id: Long, listId: Long)
 
     fun observePriceHistory(itemId: Long): Flow<List<PricePoint>>
+
+    /**
+     * Stores a resolved product identity, but only if the item's link is still [expectedLink]
+     * (so a result for an edited link is discarded). Returns whether it was stored.
+     */
+    suspend fun updateLinkIdentity(id: Long, expectedLink: String, identity: LinkIdentity): Boolean
+
+    /**
+     * Ids of items whose short link still needs resolving. With [includeUnresolvedShortHashes],
+     * also items that only got a hash of the short link itself (e.g. migrated before resolution
+     * existed).
+     */
+    suspend fun itemsNeedingLinkResolution(includeUnresolvedShortHashes: Boolean): List<Long>
 }
 
 interface CategoryRepository {

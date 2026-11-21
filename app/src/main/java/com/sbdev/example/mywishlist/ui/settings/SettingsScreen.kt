@@ -56,6 +56,7 @@ import com.sbdev.example.mywishlist.domain.model.AppSettings
 import com.sbdev.example.mywishlist.domain.model.ThemeMode
 import com.sbdev.example.mywishlist.domain.repository.BackupRepository
 import com.sbdev.example.mywishlist.domain.repository.SettingsRepository
+import com.sbdev.example.mywishlist.domain.url.LinkResolutionScheduler
 import com.sbdev.example.mywishlist.reminders.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -81,6 +82,7 @@ class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val backup: BackupRepository,
     private val reminders: ReminderScheduler,
+    private val linkResolution: LinkResolutionScheduler,
 ) : ViewModel() {
 
     val state: StateFlow<AppSettings> = settings.settings
@@ -99,7 +101,10 @@ class SettingsViewModel @Inject constructor(
 
     fun importJson(uri: Uri) = viewModelScope.launch {
         val result = backup.importJson(uri)
-        if (result.isSuccess) reminders.resyncAll()
+        if (result.isSuccess) {
+            reminders.resyncAll()
+            linkResolution.schedulePending()
+        }
         messages.send(result.fold({ SettingsMessage.Imported(it) }, { SettingsMessage.Failed(it.message) }))
     }
 
@@ -180,7 +185,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 headlineContent = { Text(stringResource(R.string.settings_backup)) },
                 supportingContent = { Text(stringResource(R.string.settings_backup_desc)) },
                 leadingContent = { Icon(Icons.Outlined.Backup, null) },
-                modifier = Modifier.clickable { exportLauncher.launch("mywishlist-backup-${LocalDate.now()}.json") },
+                modifier = Modifier.clickable { exportLauncher.launch("wishvault-backup-${LocalDate.now()}.json") },
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_restore)) },
@@ -192,7 +197,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 headlineContent = { Text(stringResource(R.string.settings_export_csv)) },
                 supportingContent = { Text(stringResource(R.string.settings_export_csv_desc)) },
                 leadingContent = { Icon(Icons.Outlined.TableChart, null) },
-                modifier = Modifier.clickable { csvLauncher.launch("mywishlist-${LocalDate.now()}.csv") },
+                modifier = Modifier.clickable { csvLauncher.launch("wishvault-${LocalDate.now()}.csv") },
             )
 
             Header(stringResource(R.string.settings_about))

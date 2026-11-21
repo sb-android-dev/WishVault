@@ -106,6 +106,14 @@ class MigrationTest {
             val history = db.priceHistoryDao.get(phone.item.id!!)
             assertEquals(listOf(15000.0), history.map { it.price })
 
+            // v7 fields (the chain runs 5 -> 6 -> 7)
+            assertEquals(15000.0, phone.item.initialPrice, 0.0)
+            assertEquals(null, phone.item.previousPrice)
+            assertEquals("https://example.com/p", phone.item.normalizedUrl)
+            assertEquals(64, phone.item.productHash?.length)
+            assertEquals(null, items[1].item.productHash) // no link
+            assertEquals("PENDING", phone.item.syncStatus)
+
             assertEquals(9, db.categoryDao.getAll().size)
             assertEquals(1, db.wishlistDao.observeSummaries().first().size)
         } finally {

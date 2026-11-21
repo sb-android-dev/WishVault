@@ -241,7 +241,8 @@ class ItemEditorViewModel @Inject constructor(
         _state.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             val base = original
-            val item = (base ?: WishItem(name = "", price = 0.0, category = category)).copy(
+            val newItemCurrency = if (base == null) settings.settings.first().currencyCode else null
+            val item = (base ?: WishItem(name = "", price = 0.0, category = category, currency = newItemCurrency)).copy(
                 name = s.name.trim(),
                 price = price,
                 category = category,

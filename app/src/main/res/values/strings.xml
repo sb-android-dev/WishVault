@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">My Wishlist</string>
+    <string name="app_name">WishVault</string>
 
     <!-- Common actions -->
     <string name="action_add_item">Add item</string>
@@ -38,7 +38,7 @@
     <string name="sort_name">Name</string>
     <string name="sort_target_date">Target date</string>
     <string name="empty_title">Your wishlist is empty</string>
-    <string name="empty_message">Tap \"Add item\", or share a product link to My Wishlist from any shopping app.</string>
+    <string name="empty_message">Tap \"Add item\", or share a product link to WishVault from any shopping app.</string>
     <string name="empty_filtered_title">No matches</string>
     <string name="empty_filtered_message">Try a different search or clear the category filters.</string>
     <string name="empty_purchased_title">Nothing purchased yet</string>

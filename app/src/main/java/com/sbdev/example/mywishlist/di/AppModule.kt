@@ -2,7 +2,12 @@ package com.sbdev.example.mywishlist.di
 
 import android.content.Context
 import androidx.room.Room
+import com.sbdev.example.mywishlist.BuildConfig
 import com.sbdev.example.mywishlist.data.backup.FileBackupRepository
+import com.sbdev.example.mywishlist.data.linkresolve.ShortLinkResolver
+import com.sbdev.example.mywishlist.data.linkresolve.WorkManagerLinkResolutionScheduler
+import com.sbdev.example.mywishlist.domain.url.LinkResolutionScheduler
+import com.sbdev.example.mywishlist.domain.url.LinkResolver
 import com.sbdev.example.mywishlist.data.local.SeedCallback
 import com.sbdev.example.mywishlist.data.local.WishlistDatabase
 import com.sbdev.example.mywishlist.data.preferences.DataStoreSettingsRepository
@@ -48,6 +53,11 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideLinkResolver(): LinkResolver =
+        ShortLinkResolver(ShortLinkResolver.defaultClient(), userAgent = "WishVault/${BuildConfig.VERSION_NAME} (Android)")
+
+    @Provides
+    @Singleton
     @ApplicationScope
     fun provideApplicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
@@ -60,4 +70,5 @@ abstract class RepositoryModule {
     @Binds abstract fun bindLists(impl: RoomWishlistRepository): WishlistRepository
     @Binds abstract fun bindSettings(impl: DataStoreSettingsRepository): SettingsRepository
     @Binds abstract fun bindBackup(impl: FileBackupRepository): BackupRepository
+    @Binds abstract fun bindLinkResolutionScheduler(impl: WorkManagerLinkResolutionScheduler): LinkResolutionScheduler
 }

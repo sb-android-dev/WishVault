@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.sbdev.example.mywishlist.domain.url.LinkIdentity
 
 @Database(
     entities = [
@@ -12,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WishlistEntity::class,
         PriceHistoryEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class WishlistDatabase : RoomDatabase() {
@@ -27,7 +28,7 @@ abstract class WishlistDatabase : RoomDatabase() {
         const val DATABASE_NAME = "wish_list_db.db"
 
         val ALL_MIGRATIONS: Array<Migration> by lazy {
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
         }
     }
 }
@@ -139,3 +140,54 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         db.execSQL("INSERT INTO price_history (item_id, price, recorded_at) SELECT id, item_price, created_at FROM wish_list_items")
     }
 }
+
+/**
+ * Version 7 (WishVault, Phase 1): price-tracking and sync fields on `wish_list_items`.
+ * - `initial_price` / `previous_price` are backfilled from `price_history`
+ * - `normalized_url` / `product_hash` are computed from each item's link
+ * - alert flags start cleared, `last_checked_at` empty, everything `sync_status = PENDING`
+ */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        with(db) {
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN initial_price REAL NOT NULL DEFAULT 0")
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN previous_price REAL")
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN currency TEXT")
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN normalized_url TEXT")
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN product_hash TEXT")
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN has_unread_drop INTEGER NOT NULL DEFAULT 0")
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN is_alert_dismissed INTEGER NOT NULL DEFAULT 0")
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN last_checked_at INTEGER")
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'PENDING'")
+            execSQL("CREATE INDEX IF NOT EXISTS `index_wish_list_items_product_hash` ON `wish_list_items` (`product_hash`)")
+        }
+
+        data class Row(val id: Long, val price: Double, val link: String)
+        val rows = buildList {
+            db.query("SELECT id, item_price, item_link FROM wish_list_items").use { c ->
+                while (c.moveToNext()) add(Row(c.getLong(0), c.getDouble(1), c.getString(2).orEmpty()))
+            }
+        }
+        rows.forEach { row ->
+            val history = buildList {
+                db.query(
+                    "SELECT price FROM price_history WHERE item_id = ? ORDER BY recorded_at ASC, id ASC",
+                    arrayOf<Any>(row.id),
+                ).use { c -> while (c.moveToNext()) add(c.getDouble(0)) }
+            }
+            val (initial, previous) = priceBackfill(history, row.price)
+            val identity = LinkIdentity.of(row.link)
+            db.execSQL(
+                "UPDATE wish_list_items SET initial_price = ?, previous_price = ?, normalized_url = ?, product_hash = ? WHERE id = ?",
+                arrayOf<Any?>(initial, previous, identity.normalizedUrl, identity.productHash, row.id),
+            )
+        }
+    }
+}
+
+/**
+ * Initial price = oldest recorded price (or the current one without history).
+ * Previous price = most recent recorded price that differs from the current one, if any.
+ */
+internal fun priceBackfill(historyOldestFirst: List<Double>, currentPrice: Double): Pair<Double, Double?> =
+    (historyOldestFirst.firstOrNull() ?: currentPrice) to historyOldestFirst.lastOrNull { it != currentPrice }
