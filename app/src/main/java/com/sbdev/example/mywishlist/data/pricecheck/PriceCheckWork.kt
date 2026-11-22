@@ -12,7 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.sbdev.example.mywishlist.data.linkpreview.LinkPreviewFetcher
+import com.sbdev.example.mywishlist.data.linkpreview.ProductPageFetcher
 import com.sbdev.example.mywishlist.domain.pricecheck.PagePrice
 import com.sbdev.example.mywishlist.domain.pricecheck.PriceCheckRunner
 import com.sbdev.example.mywishlist.domain.pricecheck.ProductPriceSource
@@ -72,7 +72,7 @@ class PriceCheckWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val items: WishItemRepository,
-    private val fetcher: LinkPreviewFetcher,
+    private val fetcher: ProductPageFetcher,
     private val settings: SettingsRepository,
 ) : CoroutineWorker(context, params) {
 

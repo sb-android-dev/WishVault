@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.sbdev.example.mywishlist.core.Links
 import com.sbdev.example.mywishlist.core.Money
-import com.sbdev.example.mywishlist.data.linkpreview.LinkPreviewFetcher
+import com.sbdev.example.mywishlist.data.linkpreview.ProductPageFetcher
 import com.sbdev.example.mywishlist.data.media.ImageStorage
 import com.sbdev.example.mywishlist.di.ApplicationScope
 import com.sbdev.example.mywishlist.domain.model.Category
@@ -26,6 +26,7 @@ import com.sbdev.example.mywishlist.domain.url.LinkResolver
 import com.sbdev.example.mywishlist.domain.url.ProductUrlNormalizer
 import com.sbdev.example.mywishlist.domain.url.ResolveResult
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -100,7 +101,7 @@ class ItemEditorViewModel @Inject constructor(
     private val listRepository: WishlistRepository,
     private val settings: SettingsRepository,
     private val imageStorage: ImageStorage,
-    private val previewFetcher: LinkPreviewFetcher,
+    private val previewFetcher: ProductPageFetcher,
     private val reminders: ReminderScheduler,
     private val linkResolver: LinkResolver,
     @ApplicationScope private val appScope: CoroutineScope,
@@ -276,7 +277,13 @@ class ItemEditorViewModel @Inject constructor(
         _state.update { it.copy(link = url, previewStatus = PreviewStatus.LOADING) }
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
-            val preview = runCatching { previewFetcher.fetch(url) }.getOrNull()
+            val preview = try {
+                previewFetcher.fetch(url)
+            } catch (e: CancellationException) {
+                throw e // a newer fetch replaced this one; don't overwrite its state
+            } catch (e: Exception) {
+                null
+            }
             val appCurrency = settings.settings.first().currencyCode
             _state.update { s ->
                 if (preview == null) {
