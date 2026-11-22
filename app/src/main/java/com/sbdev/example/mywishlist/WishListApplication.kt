@@ -6,6 +6,8 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.sbdev.example.mywishlist.data.pricecheck.PriceCheckScheduler
@@ -14,6 +16,7 @@ import com.sbdev.example.mywishlist.reminders.Notifications
 import com.sbdev.example.mywishlist.widget.WidgetUpdater
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
+import okio.Path.Companion.toOkioPath
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -39,6 +42,9 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
     /**
      * Product images are hot-linked from shop/CDN pages. Some hosts (e.g. Wikimedia) reject
      * generic HTTP-library user agents, so identify the app explicitly.
+     *
+     * Downloaded images are kept in a disk cache so the vault shows photos offline and doesn't
+     * re-download them on every launch; decoded bitmaps stay in memory while scrolling.
      */
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val client = OkHttpClient.Builder()
@@ -52,7 +58,18 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
             .build()
         return ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
+            .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.20).build() }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve("image_cache").toOkioPath())
+                    .maxSizeBytes(IMAGE_DISK_CACHE_BYTES)
+                    .build()
+            }
             .crossfade(true)
             .build()
+    }
+
+    private companion object {
+        const val IMAGE_DISK_CACHE_BYTES = 100L * 1024 * 1024
     }
 }

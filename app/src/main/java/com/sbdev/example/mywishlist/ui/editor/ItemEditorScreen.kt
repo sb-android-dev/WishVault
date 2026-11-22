@@ -43,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Language
@@ -413,12 +414,30 @@ private fun PhotoSection(
             contentAlignment = Alignment.Center,
         ) {
             if (state.imageUrl != null) {
+                var imageFailed by remember(state.imageUrl) { mutableStateOf(false) }
+                if (imageFailed) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Outlined.BrokenImage, null,
+                            modifier = Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            stringResource(R.string.photo_load_failed),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 AsyncImage(
                     model = state.imageUrl,
                     contentDescription = stringResource(R.string.item_photo),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),
-                    onError = { onImageLoadFailed() },
+                    onError = {
+                        imageFailed = true
+                        onImageLoadFailed()
+                    },
                 )
                 IconButton(
                     onClick = onRemoveImage,

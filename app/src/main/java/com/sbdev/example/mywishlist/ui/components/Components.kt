@@ -40,6 +40,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +54,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.sbdev.example.mywishlist.R
 import com.sbdev.example.mywishlist.core.Money
 import com.sbdev.example.mywishlist.domain.model.Category
@@ -111,55 +116,54 @@ fun CategoryIcon(category: Category, modifier: Modifier = Modifier, size: Dp = 4
 /** Item photo if available, otherwise the category icon. */
 @Composable
 fun ItemThumbnail(imageUrl: String?, category: Category, modifier: Modifier = Modifier, size: Dp = 56.dp) {
-    if (imageUrl.isNullOrBlank()) {
-        Box(
-            modifier = modifier.size(size).clip(RoundedCornerShape(12.dp))
-                .background(Color(category.color).copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                CategoryIcons.of(category.iconKey), null,
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                modifier = Modifier.size(size * 0.5f),
-            )
-        }
-    } else {
-        SubcomposeAsyncImage(
-            model = imageUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier.size(size).clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            error = { ItemThumbnail(null, category, size = size) },
-        )
-    }
+    PhotoWithFallback(
+        imageUrl, category, iconSize = size * 0.5f, contentDescription = null,
+        modifier = modifier.size(size).clip(RoundedCornerShape(12.dp)),
+    )
 }
 
 /** Item photo filling [modifier] (e.g. a square grid cell); the category icon when there's none. */
 @Composable
-fun ItemImage(imageUrl: String?, category: Category, modifier: Modifier = Modifier) {
-    val placeholder = @Composable {
-        Box(
-            modifier = Modifier.fillMaxSize().background(Color(category.color).copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-        ) {
+fun ItemImage(
+    imageUrl: String?,
+    category: Category,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    iconSize: Dp = 48.dp,
+) {
+    PhotoWithFallback(imageUrl, category, iconSize, contentDescription, modifier)
+}
+
+/**
+ * The photo over a tinted category placeholder. The placeholder shows while the photo loads (cached
+ * photos appear at once) and stays when the URL is broken, or the device is offline with nothing cached.
+ * Plain [AsyncImage] rather than `SubcomposeAsyncImage`, which is slow inside lazy lists.
+ */
+@Composable
+private fun PhotoWithFallback(
+    imageUrl: String?,
+    category: Category,
+    iconSize: Dp,
+    contentDescription: String?,
+    modifier: Modifier,
+) {
+    var loaded by remember(imageUrl) { mutableStateOf(false) }
+    val background = if (loaded) MaterialTheme.colorScheme.surfaceContainerLowest else Color(category.color).copy(alpha = 0.22f)
+    Box(modifier.background(background)) {
+        if (!loaded) {
             Icon(
                 CategoryIcons.of(category.iconKey), null,
                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(iconSize).align(Alignment.Center),
             )
         }
-    }
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
-        if (imageUrl.isNullOrBlank()) {
-            placeholder()
-        } else {
-            SubcomposeAsyncImage(
+        if (!imageUrl.isNullOrBlank()) {
+            AsyncImage(
                 model = imageUrl,
-                contentDescription = null,
+                contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                error = { placeholder() },
+                modifier = Modifier.matchParentSize(),
+                onState = { loaded = it is AsyncImagePainter.State.Success },
             )
         }
     }

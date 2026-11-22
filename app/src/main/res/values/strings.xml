@@ -103,6 +103,7 @@
     <string name="page_shows_price">Product page shows %1$s</string>
     <string name="add_photo">Add a photo</string>
     <string name="item_photo">Item photo</string>
+    <string name="photo_load_failed">Couldn\'t load this photo</string>
     <string name="action_gallery">Gallery</string>
     <string name="action_camera">Camera</string>
     <string name="action_page_image">Page image</string>

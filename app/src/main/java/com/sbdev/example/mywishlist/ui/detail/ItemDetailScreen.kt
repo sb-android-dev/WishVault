@@ -84,7 +84,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.sbdev.example.mywishlist.ui.components.ItemImage
 import com.sbdev.example.mywishlist.R
 import com.sbdev.example.mywishlist.core.Dates
 import com.sbdev.example.mywishlist.core.Links
@@ -247,11 +247,11 @@ fun ItemDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (!item.imageUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.imageUrl,
-                    contentDescription = stringResource(R.string.item_photo),
-                    contentScale = ContentScale.Crop,
+                ItemImage(
+                    item.imageUrl, item.category,
                     modifier = Modifier.fillMaxWidth().height(240.dp).clip(MaterialTheme.shapes.large),
+                    contentDescription = stringResource(R.string.item_photo),
+                    iconSize = 64.dp,
                 )
             }
             Header(item, state.listName)
