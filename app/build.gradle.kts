@@ -11,11 +11,11 @@ plugins {
 }
 
 configure<ApplicationExtension> {
-    namespace = "com.sbdev.example.mywishlist"
+    namespace = "com.sbdev.project.wishvault"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.sbdev.example.mywishlist"
+        applicationId = "com.sbdev.project.wishvault"
         minSdk = 24
         targetSdk = 37
         versionCode = 9
