@@ -61,6 +61,12 @@ class ItemDetailViewModel @Inject constructor(
         DetailUiState(isLoading = false, item = item, history = history, lists = allLists)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailUiState())
 
+    init {
+        viewModelScope.launch {
+            if (items.getItem(itemId)?.hasUnreadDrop == true) items.markDropSeen(itemId)
+        }
+    }
+
     fun onTogglePurchased() {
         val item = state.value.item ?: return
         viewModelScope.launch {
@@ -83,6 +89,13 @@ class ItemDetailViewModel @Inject constructor(
     fun onUpdatePrice(price: Double) {
         val item = state.value.item ?: return
         viewModelScope.launch { items.upsert(item.copy(price = price)) }
+    }
+
+    /** Sets or (with null) removes the target price. */
+    fun onSetTargetPrice(target: Double?) {
+        val item = state.value.item ?: return
+        if (item.targetPrice == target) return
+        viewModelScope.launch { items.upsert(item.copy(targetPrice = target)) }
     }
 
     fun onMoveToList(summary: WishlistSummary) {

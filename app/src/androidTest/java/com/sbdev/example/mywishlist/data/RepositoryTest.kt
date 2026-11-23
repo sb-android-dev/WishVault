@@ -11,6 +11,7 @@ import com.sbdev.example.mywishlist.data.repository.RoomWishItemRepository
 import com.sbdev.example.mywishlist.data.repository.RoomWishlistRepository
 import com.sbdev.example.mywishlist.domain.model.Category
 import com.sbdev.example.mywishlist.domain.model.SyncStatus
+import com.sbdev.example.mywishlist.domain.pricecheck.PriceChange
 import com.sbdev.example.mywishlist.domain.url.LinkIdentity
 import com.sbdev.example.mywishlist.domain.url.LinkResolutionScheduler
 import com.sbdev.example.mywishlist.domain.url.ProductUrlNormalizer
@@ -160,6 +161,92 @@ class RepositoryTest {
         items.updateLinkIdentity(id, "https://dl.flipkart.com/s/IlOuTYNNNN", LinkIdentity.cleaned("https://dl.flipkart.com/s/IlOuTYNNNN"))
         assertEquals(emptyList<Long>(), items.itemsNeedingLinkResolution(includeUnresolvedShortHashes = false))
         assertEquals(listOf(id), items.itemsNeedingLinkResolution(includeUnresolvedShortHashes = true))
+    }
+
+    @Test
+    fun priceDropRaisesUnreadAlertAndRecordsHistory() = runTest {
+        val id = items.upsert(WishItem(name = "Converter", price = 599.0, category = firstCategory(), link = "https://amazon.in/dp/B0DK1HNNKH"))
+        assertEquals(PriceChange.DROPPED, items.recordPriceCheck(id, 549.0, checkedAt = 5_000))
+        val saved = items.getItem(id)!!
+        assertEquals(549.0, saved.price, 0.0)
+        assertEquals(599.0, saved.previousPrice!!, 0.0)
+        assertEquals(599.0, saved.initialPrice, 0.0)
+        assertEquals(true, saved.hasUnreadDrop)
+        assertEquals(false, saved.isAlertDismissed)
+        assertEquals(5_000L, saved.lastCheckedAt)
+        assertEquals(listOf(599.0, 549.0), items.observePriceHistory(id).first().map { it.price })
+    }
+
+    @Test
+    fun newDropResurfacesDismissedAlertAndRiseClearsUnreadDrop() = runTest {
+        val id = items.upsert(WishItem(name = "Converter", price = 599.0, category = firstCategory(), link = "https://amazon.in/dp/B0DK1HNNKH"))
+        items.recordPriceCheck(id, 549.0, checkedAt = 1)
+        db.openHelper.writableDatabase.execSQL("UPDATE wish_list_items SET is_alert_dismissed = 1 WHERE id = ?", arrayOf<Any>(id))
+
+        items.recordPriceCheck(id, 499.0, checkedAt = 2)
+        assertEquals(false, items.getItem(id)!!.isAlertDismissed)
+
+        assertEquals(PriceChange.INCREASED, items.recordPriceCheck(id, 579.0, checkedAt = 3))
+        val saved = items.getItem(id)!!
+        assertEquals(false, saved.hasUnreadDrop)
+        assertEquals(499.0, saved.previousPrice!!, 0.0)
+    }
+
+    @Test
+    fun unchangedOrMissingPriceOnlyUpdatesLastChecked() = runTest {
+        val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = firstCategory(), link = "https://shop.example.com/lamp"))
+        assertEquals(PriceChange.UNCHANGED, items.recordPriceCheck(id, 100.0, checkedAt = 7))
+        assertEquals(PriceChange.NOT_FOUND, items.recordPriceCheck(id, null, checkedAt = 8))
+        val saved = items.getItem(id)!!
+        assertEquals(8L, saved.lastCheckedAt)
+        assertEquals(100.0, saved.price, 0.0)
+        assertNull(saved.previousPrice)
+        assertEquals(1, items.observePriceHistory(id).first().size)
+    }
+
+    @Test
+    fun dueItemsAreUnpurchasedLinkedAndOldestFirst() = runTest {
+        val c = firstCategory()
+        val never = items.upsert(WishItem(name = "Never checked", price = 1.0, category = c, link = "https://shop.example.com/a"))
+        val old = items.upsert(WishItem(name = "Old check", price = 1.0, category = c, link = "https://shop.example.com/b"))
+        val recent = items.upsert(WishItem(name = "Recent check", price = 1.0, category = c, link = "https://shop.example.com/c"))
+        val bought = items.upsert(WishItem(name = "Bought", price = 1.0, category = c, link = "https://shop.example.com/d"))
+        items.upsert(WishItem(name = "No link", price = 1.0, category = c))
+        items.recordPriceCheck(old, null, checkedAt = 100)
+        items.recordPriceCheck(recent, null, checkedAt = 900)
+        items.setPurchased(bought, true)
+
+        assertEquals(listOf(never, old), items.itemsDueForPriceCheck(checkedBefore = 500, limit = 10).map { it.id })
+        assertEquals(listOf(never), items.itemsDueForPriceCheck(checkedBefore = 500, limit = 1).map { it.id })
+    }
+
+    @Test
+    fun dropAlertCanBeSeenDismissedAndRestored() = runTest {
+        val id = items.upsert(WishItem(name = "Pants", price = 453.0, category = firstCategory(), link = "https://shop.example.com/p"))
+        items.recordPriceCheck(id, 407.0, checkedAt = 1)
+        assertEquals(true, items.getItem(id)!!.hasActiveDropAlert)
+
+        items.dismissDropAlert(id)
+        assertEquals(false, items.getItem(id)!!.hasActiveDropAlert)
+        items.restoreDropAlert(id)
+        assertEquals(true, items.getItem(id)!!.hasActiveDropAlert)
+
+        items.markDropSeen(id)
+        val saved = items.getItem(id)!!
+        assertEquals(false, saved.hasUnreadDrop)
+        assertEquals(false, saved.hasActiveDropAlert)
+        assertEquals(407.0, saved.price, 0.0) // the drop itself stays recorded
+        assertEquals(SyncStatus.PENDING, saved.syncStatus)
+    }
+
+    @Test
+    fun findsItemsForTheSameProductAcrossLinkVariants() = runTest {
+        val id = items.upsert(WishItem(name = "Converter", price = 599.0, category = firstCategory(), link = "https://www.amazon.in/Ambrane/dp/B0DK1HNNKH/ref=sr_1_1"))
+        items.upsert(WishItem(name = "Other", price = 1.0, category = firstCategory(), link = "https://www.amazon.in/dp/B0CHX1W1XY"))
+
+        val hash = LinkIdentity.of("https://amazon.in/dp/B0DK1HNNKH?tag=aff-21&utm_source=share").productHash!!
+        assertEquals(listOf(id), items.findByProductHash(hash).map { it.id })
+        assertEquals(emptyList<Long>(), items.findByProductHash(LinkIdentity.of("https://shop.example.com/x").productHash!!).map { it.id })
     }
 
     @Test

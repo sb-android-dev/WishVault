@@ -45,13 +45,115 @@ object ProductPageParser {
             if (amazon) amazonImage(doc) else null,
         ).firstOrNull { it.startsWith("http") }.orEmpty()
 
+        val price = metaPrice(doc) ?: jsonLdPrice(doc) ?: microdataPrice(doc) ?: if (amazon) amazonPrice(doc) else null
+
         return LinkPreview(
             title = title,
             imageUrl = image,
             siteName = meta(doc, "meta[property=og:site_name]").orEmpty().trim(),
             description = (meta(doc, "meta[property=og:description]") ?: meta(doc, "meta[name=description]"))
                 .orEmpty().trim(),
+            price = price?.amount,
+            currency = price?.currency,
         )
+    }
+
+    /** A price found on the page; [currency] is an ISO 4217 code when known. */
+    private data class PagePrice(val amount: Double, val currency: String?)
+
+    /** Open Graph / Facebook product tags. */
+    private fun metaPrice(doc: Document): PagePrice? {
+        val amount = listOf("product:price:amount", "og:price:amount")
+            .firstNotNullOfOrNull { PriceParser.parseMachine(metaAny(doc, it)) } ?: return null
+        val currency = listOf("product:price:currency", "og:price:currency").firstNotNullOfOrNull { metaAny(doc, it) }
+        return PagePrice(amount, currency?.trim()?.uppercase())
+    }
+
+    private fun metaAny(doc: Document, key: String): String? =
+        meta(doc, "meta[property=$key]") ?: meta(doc, "meta[name=$key]")
+
+    /** JSON-LD `Product.offers`: Offer, list of offers, AggregateOffer or priceSpecification. */
+    private fun jsonLdPrice(doc: Document): PagePrice? =
+        doc.select("script[type=application/ld+json]").asSequence()
+            .mapNotNull { runCatching { json.parseToJsonElement(it.data()) }.getOrNull() }
+            .flatMap { products(it) }
+            .mapNotNull { offerPrice(it["offers"]) }
+            .firstOrNull()
+
+    private fun offerPrice(element: JsonElement?): PagePrice? = when (element) {
+        is JsonArray -> element.firstNotNullOfOrNull { offerPrice(it) }
+        is JsonObject -> {
+            val amount = PriceParser.parseMachine(text(element["price"]))
+                ?: PriceParser.parseMachine(text(element["lowPrice"]))
+                ?: (element["priceSpecification"]?.let { spec -> offerPrice(spec)?.amount })
+            val currency = text(element["priceCurrency"])
+                ?: (element["priceSpecification"]?.let { spec -> offerPrice(spec)?.currency })
+            amount?.let { PagePrice(it, currency?.trim()?.uppercase()) }
+                ?: offerPrice(element["offers"]) // AggregateOffer with nested offers
+        }
+        else -> null
+    }
+
+    private fun text(element: JsonElement?): String? = when (element) {
+        is JsonPrimitive -> element.contentOrNull
+        is JsonArray -> element.firstNotNullOfOrNull { text(it) }
+        else -> null
+    }
+
+    /** Schema.org microdata: `itemprop="price"` with `content` or text. */
+    private fun microdataPrice(doc: Document): PagePrice? {
+        val node = doc.selectFirst("[itemprop=price]") ?: return null
+        val amount = PriceParser.parseMachine(node.attr("content").ifBlank { null })
+            ?: PriceParser.parseDisplay(node.text())
+            ?: return null
+        val currency = doc.selectFirst("[itemprop=priceCurrency]")
+            ?.let { it.attr("content").ifBlank { it.text() } }?.trim()?.uppercase()?.takeIf { it.length == 3 }
+            ?: PriceParser.currencyForSymbol(node.text())
+        return PagePrice(amount, currency)
+    }
+
+    /**
+     * Amazon's price-to-pay in the core price block (never the first price on the page, which can
+     * be the M.R.P. or another product). The `a-offscreen` copy is sometimes empty, so the visible
+     * whole/fraction parts and the accessibility label are fallbacks.
+     */
+    private fun amazonPrice(doc: Document): PagePrice? {
+        val core = doc.select(
+            "#corePriceDisplay_desktop_feature_div, #corePriceDisplay_mobile_feature_div, #corePrice_feature_div, " +
+                "#corePrice_desktop, #corePrice_mobile_feature_div, #apex_desktop, #apex_mobile"
+        )
+        val scope = if (core.isEmpty()) doc.select("body") else core
+        val toPay = scope.select(".priceToPay, .apexPriceToPay").firstOrNull()
+
+        val text = toPay?.selectFirst(".a-offscreen")?.text()?.takeIf { it.isNotBlank() }
+        val fromParts = toPay?.let { el ->
+            val whole = el.selectFirst(".a-price-whole")?.text()?.filter { it.isDigit() }.orEmpty()
+            val fraction = el.selectFirst(".a-price-fraction")?.text()?.filter { it.isDigit() }.orEmpty()
+            if (whole.isEmpty()) null else if (fraction.isEmpty()) whole else "$whole.$fraction"
+        }
+        val label = doc.selectFirst("#apex-pricetopay-accessibility-label")?.text()
+        val legacy = doc.selectFirst("#priceblock_dealprice, #priceblock_ourprice, #price_inside_buybox")?.text()
+
+        val amount = PriceParser.parseDisplay(text)
+            ?: fromParts?.toDoubleOrNull()
+            ?: PriceParser.parseDisplay(label)
+            ?: PriceParser.parseDisplay(legacy)
+            ?: return null
+        val symbol = toPay?.selectFirst(".a-price-symbol")?.text() ?: text ?: label ?: legacy
+        return PagePrice(amount, PriceParser.currencyForSymbol(symbol) ?: amazonCurrency(doc))
+    }
+
+    /** Currency of an Amazon store from its domain. */
+    private fun amazonCurrency(doc: Document): String? {
+        val host = runCatching { java.net.URI(doc.location()).host.orEmpty() }.getOrDefault("")
+            .removePrefix("www.").removePrefix("m.").removePrefix("smile.")
+        return when (host.removePrefix("amazon.")) {
+            "in" -> "INR"; "com" -> "USD"; "co.uk" -> "GBP"; "ca" -> "CAD"; "com.au" -> "AUD"
+            "de", "fr", "it", "es", "nl", "ie", "com.be" -> "EUR"
+            "co.jp" -> "JPY"; "ae" -> "AED"; "sg" -> "SGD"; "com.mx" -> "MXN"; "com.br" -> "BRL"
+            "sa" -> "SAR"; "se" -> "SEK"; "pl" -> "PLN"; "com.tr" -> "TRY"; "eg" -> "EGP"
+            else -> null
+        }
     }
 
     /* ---------------------------------------------------------------------------------- */

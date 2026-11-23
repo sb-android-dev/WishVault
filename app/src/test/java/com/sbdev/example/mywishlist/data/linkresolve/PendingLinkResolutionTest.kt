@@ -1,15 +1,12 @@
 package com.sbdev.example.mywishlist.data.linkresolve
 
-import com.sbdev.example.mywishlist.domain.model.DeletedItem
-import com.sbdev.example.mywishlist.domain.model.PricePoint
 import com.sbdev.example.mywishlist.domain.model.WishItem
-import com.sbdev.example.mywishlist.domain.repository.WishItemRepository
 import com.sbdev.example.mywishlist.domain.url.LinkIdentity
 import com.sbdev.example.mywishlist.domain.url.LinkResolver
 import com.sbdev.example.mywishlist.domain.url.ResolveResult
 import com.sbdev.example.mywishlist.electronics
 import com.sbdev.example.mywishlist.item
-import kotlinx.coroutines.flow.Flow
+import com.sbdev.example.mywishlist.StubWishItemRepository
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,7 +17,7 @@ class PendingLinkResolutionTest {
     private val shortLink = "https://amzn.in/d/0iUWQg6V"
     private val resolvedUrl = "https://www.amazon.in/dp/B0DK1HNNKH?ref=share"
 
-    private class FakeItems(var item: WishItem?) : WishItemRepository {
+    private class FakeItems(var item: WishItem?) : StubWishItemRepository() {
         var updates = 0
         override suspend fun getItem(id: Long) = item?.takeIf { it.id == id }
         override suspend fun updateLinkIdentity(id: Long, expectedLink: String, identity: LinkIdentity): Boolean {
@@ -30,16 +27,6 @@ class PendingLinkResolutionTest {
             updates++
             return true
         }
-        override fun observeItems(listId: Long): Flow<List<WishItem>> = error("unused")
-        override fun observeAllItems(): Flow<List<WishItem>> = error("unused")
-        override fun observeItem(id: Long): Flow<WishItem?> = error("unused")
-        override suspend fun upsert(item: WishItem): Long = error("unused")
-        override suspend fun delete(id: Long): DeletedItem? = error("unused")
-        override suspend fun restore(deleted: DeletedItem) = error("unused")
-        override suspend fun setPurchased(id: Long, purchased: Boolean) = error("unused")
-        override suspend fun moveToList(id: Long, listId: Long) = error("unused")
-        override fun observePriceHistory(itemId: Long): Flow<List<PricePoint>> = error("unused")
-        override suspend fun itemsNeedingLinkResolution(includeUnresolvedShortHashes: Boolean): List<Long> = error("unused")
     }
 
     private fun shortItem() = item(1).copy(link = shortLink, category = electronics)

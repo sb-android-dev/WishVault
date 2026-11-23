@@ -37,6 +37,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val CURRENCY = stringPreferencesKey("currency")
         val SELECTED_LIST = longPreferencesKey("selected_list")
         val SORT = stringPreferencesKey("sort_order")
+        val GRID = booleanPreferencesKey("grid_layout")
     }
 
     override val settings: Flow<AppSettings> = store.data
@@ -50,6 +51,7 @@ class DataStoreSettingsRepository @Inject constructor(
                 currencyCode = p[Keys.CURRENCY] ?: defaults.currencyCode,
                 selectedListId = p[Keys.SELECTED_LIST] ?: Wishlist.DEFAULT_ID,
                 sortOrder = SortOrder.fromName(p[Keys.SORT]),
+                gridLayout = p[Keys.GRID] ?: defaults.gridLayout,
             )
         }
 
@@ -58,4 +60,5 @@ class DataStoreSettingsRepository @Inject constructor(
     override suspend fun setCurrency(code: String) { store.edit { it[Keys.CURRENCY] = code } }
     override suspend fun setSelectedList(id: Long) { store.edit { it[Keys.SELECTED_LIST] = id } }
     override suspend fun setSortOrder(order: SortOrder) { store.edit { it[Keys.SORT] = order.name } }
+    override suspend fun setGridLayout(enabled: Boolean) { store.edit { it[Keys.GRID] = enabled } }
 }

@@ -57,7 +57,12 @@ import com.sbdev.example.mywishlist.domain.model.ThemeMode
 import com.sbdev.example.mywishlist.domain.repository.BackupRepository
 import com.sbdev.example.mywishlist.domain.repository.SettingsRepository
 import com.sbdev.example.mywishlist.domain.url.LinkResolutionScheduler
+import com.sbdev.example.mywishlist.data.pricecheck.PriceCheckScheduler
+import com.sbdev.example.mywishlist.domain.repository.WishItemRepository
 import com.sbdev.example.mywishlist.reminders.ReminderScheduler
+import kotlinx.coroutines.flow.first
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -75,6 +80,9 @@ sealed interface SettingsMessage {
     data class Imported(val count: Int) : SettingsMessage
     data class CsvExported(val count: Int) : SettingsMessage
     data class Failed(val reason: String?) : SettingsMessage
+    data object PriceCheckStarted : SettingsMessage
+    data class SimulatedDrop(val name: String, val formattedPrice: String) : SettingsMessage
+    data object NothingToSimulate : SettingsMessage
 }
 
 @HiltViewModel
@@ -83,6 +91,8 @@ class SettingsViewModel @Inject constructor(
     private val backup: BackupRepository,
     private val reminders: ReminderScheduler,
     private val linkResolution: LinkResolutionScheduler,
+    private val priceCheck: PriceCheckScheduler,
+    private val items: WishItemRepository,
 ) : ViewModel() {
 
     val state: StateFlow<AppSettings> = settings.settings
@@ -110,6 +120,25 @@ class SettingsViewModel @Inject constructor(
 
     fun exportCsv(uri: Uri) = viewModelScope.launch {
         messages.send(backup.exportCsv(uri).fold({ SettingsMessage.CsvExported(it) }, { SettingsMessage.Failed(it.message) }))
+    }
+
+    /* Debug tools (debug builds only) ------------------------------------------------------ */
+
+    fun checkPricesNow() = viewModelScope.launch {
+        priceCheck.checkNow()
+        messages.send(SettingsMessage.PriceCheckStarted)
+    }
+
+    /** Takes 10% off one wishlist item through the same path a real price drop uses. */
+    fun simulatePriceDrop() = viewModelScope.launch {
+        val item = items.observeAllItems().first().firstOrNull { !it.isPurchased && it.price >= 1 }
+        if (item == null) {
+            messages.send(SettingsMessage.NothingToSimulate)
+            return@launch
+        }
+        val dropped = kotlin.math.floor(item.price * 0.9)
+        items.recordPriceCheck(item.id, dropped, System.currentTimeMillis())
+        messages.send(SettingsMessage.SimulatedDrop(item.name, Money.format(dropped, item.currency ?: state.value.currencyCode)))
     }
 }
 
@@ -140,6 +169,9 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 is SettingsMessage.Imported -> res.getQuantityString(R.plurals.msg_backup_restored, msg.count, msg.count)
                 is SettingsMessage.CsvExported -> res.getQuantityString(R.plurals.msg_csv_saved, msg.count, msg.count)
                 is SettingsMessage.Failed -> res.getString(R.string.msg_failed, msg.reason ?: "")
+                SettingsMessage.PriceCheckStarted -> res.getString(R.string.msg_price_check_started)
+                is SettingsMessage.SimulatedDrop -> res.getString(R.string.msg_simulated_drop, msg.name, msg.formattedPrice)
+                SettingsMessage.NothingToSimulate -> res.getString(R.string.msg_nothing_to_simulate)
             }
             snackbar.showSnackbar(text)
         }
@@ -199,6 +231,22 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 leadingContent = { Icon(Icons.Outlined.TableChart, null) },
                 modifier = Modifier.clickable { csvLauncher.launch("wishvault-${LocalDate.now()}.csv") },
             )
+
+            if (BuildConfig.DEBUG) {
+                Header(stringResource(R.string.settings_debug))
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.debug_check_prices)) },
+                    supportingContent = { Text(stringResource(R.string.debug_check_prices_desc)) },
+                    leadingContent = { Icon(Icons.Outlined.Sync, null) },
+                    modifier = Modifier.clickable { viewModel.checkPricesNow() },
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.debug_simulate_drop)) },
+                    supportingContent = { Text(stringResource(R.string.debug_simulate_drop_desc)) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Outlined.TrendingDown, null) },
+                    modifier = Modifier.clickable { viewModel.simulatePriceDrop() },
+                )
+            }
 
             Header(stringResource(R.string.settings_about))
             ListItem(

@@ -49,6 +49,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -69,6 +70,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.ui.text.style.TextDecoration
+import com.sbdev.example.mywishlist.domain.StoreInfo
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -76,7 +84,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
+import com.sbdev.example.mywishlist.ui.components.ItemImage
 import com.sbdev.example.mywishlist.R
 import com.sbdev.example.mywishlist.core.Dates
 import com.sbdev.example.mywishlist.core.Links
@@ -123,6 +131,7 @@ fun ItemDetailRoot(
         onDelete = viewModel::onDelete,
         onMoveToList = viewModel::onMoveToList,
         onUpdatePrice = viewModel::onUpdatePrice,
+        onSetTargetPrice = viewModel::onSetTargetPrice,
     )
 }
 
@@ -137,8 +146,11 @@ fun ItemDetailScreen(
     onDelete: () -> Unit,
     onMoveToList: (com.sbdev.example.mywishlist.domain.model.WishlistSummary) -> Unit,
     onUpdatePrice: (Double) -> Unit,
+    onSetTargetPrice: (Double?) -> Unit,
 ) {
     val item = state.item
+    val uriHandler = LocalUriHandler.current
+    var showTargetDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val currency = LocalCurrency.current
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -198,10 +210,30 @@ fun ItemDetailScreen(
                                 Text(stringResource(R.string.action_move_back_to_wishlist))
                             }
                         } else {
-                            Button(onClick = onTogglePurchased, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.action_mark_purchased))
+                            val buyUrl = item.link.ifBlank { item.normalizedUrl.orEmpty() }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (buyUrl.isBlank()) {
+                                    Button(onClick = onTogglePurchased, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.action_mark_purchased))
+                                    }
+                                } else {
+                                    // Outlined so "Buy now" stays the clear primary action (both are green otherwise).
+                                    OutlinedButton(onClick = onTogglePurchased, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.action_mark_purchased_short))
+                                    }
+                                    Button(
+                                        onClick = { runCatching { uriHandler.openUri(buyUrl) } },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Icon(Icons.Outlined.ShoppingCart, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.action_buy_now))
+                                    }
+                                }
                             }
                         }
                     }
@@ -215,16 +247,16 @@ fun ItemDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (!item.imageUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = item.imageUrl,
-                    contentDescription = stringResource(R.string.item_photo),
-                    contentScale = ContentScale.Crop,
+                ItemImage(
+                    item.imageUrl, item.category,
                     modifier = Modifier.fillMaxWidth().height(240.dp).clip(MaterialTheme.shapes.large),
+                    contentDescription = stringResource(R.string.item_photo),
+                    iconSize = 64.dp,
                 )
             }
             Header(item, state.listName)
-            TrackingCard(item, onUpdatePrice = { showPriceDialog = true })
-            if (item.link.isNotBlank()) LinkCard(item.link)
+            TrackingCard(item, onUpdatePrice = { showPriceDialog = true }, onEditTarget = { showTargetDialog = true })
+            if (item.link.isNotBlank()) LinkCard(item)
             if (item.note.isNotBlank()) {
                 Section(stringResource(R.string.field_note)) {
                     Text(item.note, style = MaterialTheme.typography.bodyLarge)
@@ -271,10 +303,23 @@ fun ItemDetailScreen(
     }
 
     if (showPriceDialog && item != null) {
-        UpdatePriceDialog(
-            current = item.price,
+        PriceInputDialog(
+            title = stringResource(R.string.action_update_price),
+            message = stringResource(R.string.update_price_message),
+            initial = item.price,
             onConfirm = { showPriceDialog = false; onUpdatePrice(it) },
             onDismiss = { showPriceDialog = false },
+        )
+    }
+
+    if (showTargetDialog && item != null) {
+        PriceInputDialog(
+            title = stringResource(R.string.field_target_price),
+            message = stringResource(R.string.target_price_dialog_message),
+            initial = item.targetPrice,
+            onConfirm = { showTargetDialog = false; onSetTargetPrice(it) },
+            onDismiss = { showTargetDialog = false },
+            onRemove = if (item.targetPrice != null) ({ showTargetDialog = false; onSetTargetPrice(null) }) else null,
         )
     }
 }
@@ -283,12 +328,36 @@ fun ItemDetailScreen(
 private fun Header(item: WishItem, listName: String?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(item.name, style = MaterialTheme.typography.headlineSmall)
-        Text(
-            money(item.price),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        val previous = item.previousPrice.takeIf { !item.isPurchased && item.priceDrop != null }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                money(item.price),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (previous != null) {
+                Text(
+                    money(previous),
+                    style = MaterialTheme.typography.titleMedium,
+                    textDecoration = TextDecoration.LineThrough,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                item.priceDropPercent?.let { percent ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Text(
+                            stringResource(R.string.drop_alert_percent, percent),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             AssistChip(
                 onClick = {},
@@ -312,17 +381,52 @@ private fun Header(item: WishItem, listName: String?) {
     }
 }
 
+/** Current price (with last check and quick update), target price (tap to edit) and target date. */
 @Composable
-private fun TrackingCard(item: WishItem, onUpdatePrice: () -> Unit) {
+private fun TrackingCard(item: WishItem, onUpdatePrice: () -> Unit, onEditTarget: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val target = item.targetPrice
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            // Current price
+            Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Sell, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.current_price_value, money(item.price)), style = MaterialTheme.typography.bodyLarge)
+                    val checked = item.lastCheckedAt
+                    Text(
+                        if (checked != null) stringResource(R.string.price_checked_at, Dates.formatDateTime(checked))
+                        else stringResource(R.string.price_not_checked),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!item.isPurchased) {
+                    TextButton(onClick = onUpdatePrice) { Text(stringResource(R.string.action_update_price)) }
+                }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+
+            // Target price: the whole row edits it
+            val target = item.targetPrice
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !item.isPurchased, onClickLabel = stringResource(R.string.action_edit_target), onClick = onEditTarget)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.TrackChanges, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     if (target == null) {
-                        Text(stringResource(R.string.no_target_price), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.no_target_price), style = MaterialTheme.typography.bodyLarge)
+                        if (!item.isPurchased) {
+                            Text(
+                                stringResource(R.string.target_price_tap_to_set),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     } else {
                         Text(stringResource(R.string.target_price_value, money(target)), style = MaterialTheme.typography.bodyLarge)
                         val diff = item.price - target
@@ -335,13 +439,14 @@ private fun TrackingCard(item: WishItem, onUpdatePrice: () -> Unit) {
                     }
                 }
                 if (!item.isPurchased) {
-                    TextButton(onClick = onUpdatePrice) { Text(stringResource(R.string.action_update_price)) }
+                    Icon(Icons.Outlined.Edit, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+
             val date = item.targetDate
             if (date != null) {
-                HorizontalDivider()
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Event, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(12.dp))
                     Column {
@@ -361,15 +466,18 @@ private fun TrackingCard(item: WishItem, onUpdatePrice: () -> Unit) {
 }
 
 @Composable
-private fun LinkCard(link: String) {
+private fun LinkCard(item: WishItem) {
     val uriHandler = LocalUriHandler.current
+    val link = item.link
     Card(
         onClick = { runCatching { uriHandler.openUri(link) } },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Storefront, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(Links.host(link), style = MaterialTheme.typography.titleSmall)
+                Text(StoreInfo.of(item)?.name ?: Links.host(link), style = MaterialTheme.typography.titleSmall)
                 Text(
                     link,
                     style = MaterialTheme.typography.bodySmall,
@@ -426,31 +534,37 @@ private fun PriceHistorySection(history: List<PricePoint>, targetPrice: Double?)
     }
 }
 
+/**
+ * Price entry with the current value selected so typing replaces it. [initial] null starts empty.
+ * [onRemove] adds a "Remove" action (used to clear the target price).
+ */
 @Composable
-private fun UpdatePriceDialog(current: Double, onConfirm: (Double) -> Unit, onDismiss: () -> Unit) {
-    // Start with the current price selected so typing replaces it.
+private fun PriceInputDialog(
+    title: String,
+    message: String,
+    initial: Double?,
+    onConfirm: (Double) -> Unit,
+    onDismiss: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+) {
     var field by remember {
-        val initial = Money.toInput(current)
-        mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length)))
+        val text = Money.toInput(initial)
+        mutableStateOf(TextFieldValue(text, TextRange(0, text.length)))
     }
     val parsed = Money.parse(field.text)
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.action_update_price)) },
+        title = { Text(title) },
         text = {
             Column {
-                Text(
-                    stringResource(R.string.update_price_message),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
+                Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 12.dp))
                 OutlinedTextField(
                     value = field,
                     onValueChange = { v -> field = v.copy(text = v.text.filter { it.isDigit() || it == '.' || it == ',' }.take(15)) },
                     prefix = { Text(Money.symbol(LocalCurrency.current)) },
-                    isError = parsed == null,
+                    isError = field.text.isNotEmpty() && parsed == null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { parsed?.let(onConfirm) }),
@@ -461,6 +575,15 @@ private fun UpdatePriceDialog(current: Double, onConfirm: (Double) -> Unit, onDi
         confirmButton = {
             TextButton(onClick = { parsed?.let(onConfirm) }, enabled = parsed != null) { Text(stringResource(R.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = {
+            Row {
+                if (onRemove != null) {
+                    TextButton(onClick = onRemove) {
+                        Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            }
+        },
     )
 }

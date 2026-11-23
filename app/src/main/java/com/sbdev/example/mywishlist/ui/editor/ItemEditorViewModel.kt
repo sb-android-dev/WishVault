@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.sbdev.example.mywishlist.core.Links
 import com.sbdev.example.mywishlist.core.Money
-import com.sbdev.example.mywishlist.data.linkpreview.LinkPreviewFetcher
+import com.sbdev.example.mywishlist.data.linkpreview.ProductPageFetcher
 import com.sbdev.example.mywishlist.data.media.ImageStorage
 import com.sbdev.example.mywishlist.di.ApplicationScope
 import com.sbdev.example.mywishlist.domain.model.Category
@@ -21,6 +21,16 @@ import com.sbdev.example.mywishlist.domain.repository.WishItemRepository
 import com.sbdev.example.mywishlist.domain.repository.WishlistRepository
 import com.sbdev.example.mywishlist.reminders.ReminderScheduler
 import com.sbdev.example.mywishlist.ui.navigation.ItemEditorRoute
+import com.sbdev.example.mywishlist.domain.url.LinkIdentity
+import com.sbdev.example.mywishlist.domain.url.LinkResolver
+import com.sbdev.example.mywishlist.domain.url.ProductUrlNormalizer
+import com.sbdev.example.mywishlist.domain.url.ResolveResult
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -40,6 +50,9 @@ import javax.inject.Inject
 
 enum class PreviewStatus { IDLE, LOADING, FAILED, DONE }
 
+/** @property autofilled the price field was filled from the page and not edited since. */
+data class PagePriceHint(val formatted: String, val autofilled: Boolean)
+
 data class EditorUiState(
     val isLoading: Boolean = true,
     val isEditing: Boolean = false,
@@ -55,6 +68,14 @@ data class EditorUiState(
     val imageUrl: String? = null,
     /** Image found on the product page, offered if the user hasn't picked a photo. */
     val suggestedImageUrl: String? = null,
+    /** Price found on the product page, shown under the price field. */
+    val pagePrice: PagePriceHint? = null,
+    /** A product link found on the clipboard, offered (not applied) for new items. */
+    val clipboardLink: String? = null,
+    /** Name of an existing item for the same product, if any. */
+    val duplicateOf: String? = null,
+    /** Set when Save found the product already saved; the screen asks to add anyway. */
+    val confirmDuplicate: String? = null,
     val previewStatus: PreviewStatus = PreviewStatus.IDLE,
     val categories: List<Category> = emptyList(),
     val lists: List<WishlistSummary> = emptyList(),
@@ -71,6 +92,7 @@ sealed interface EditorEvent {
     data class Error(val message: String) : EditorEvent
 }
 
+@OptIn(FlowPreview::class)
 @HiltViewModel
 class ItemEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -79,8 +101,9 @@ class ItemEditorViewModel @Inject constructor(
     private val listRepository: WishlistRepository,
     private val settings: SettingsRepository,
     private val imageStorage: ImageStorage,
-    private val previewFetcher: LinkPreviewFetcher,
+    private val previewFetcher: ProductPageFetcher,
     private val reminders: ReminderScheduler,
+    private val linkResolver: LinkResolver,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
@@ -109,7 +132,87 @@ class ItemEditorViewModel @Inject constructor(
         listRepository.observeLists().onEach { lists -> _state.update { it.copy(lists = lists) } }.launchIn(viewModelScope)
 
         viewModelScope.launch { load() }
+
+        // Warn when the link points at a product that's already saved.
+        _state.map { it.link }
+            .distinctUntilChanged()
+            .debounce(400)
+            .onEach { link -> _state.update { it.copy(duplicateOf = findDuplicate(link)) } }
+            .launchIn(viewModelScope)
     }
+
+    private suspend fun findDuplicate(link: String): String? {
+        val hash = identityFor(link).productHash ?: return null
+        return items.findByProductHash(hash).firstOrNull { it.id != route.itemId }?.name
+    }
+
+    /** Short link -> where it redirects (or null for a dead link). Network failures aren't cached. */
+    private val resolvedShortLinks = mutableMapOf<String, String?>()
+
+    /**
+     * Product identity of [link]. Short links (amzn.in/d/…, dl.flipkart.com/s/…) only reveal the
+     * product after a redirect, so they're resolved here for the duplicate check.
+     */
+    private suspend fun identityFor(link: String): LinkIdentity {
+        val trimmed = link.trim()
+        if (!ProductUrlNormalizer.isShortLink(trimmed)) return LinkIdentity.of(trimmed)
+        val target = if (trimmed in resolvedShortLinks) {
+            resolvedShortLinks[trimmed]
+        } else {
+            when (val result = linkResolver.resolve(Links.normalize(trimmed))) {
+                is ResolveResult.Resolved -> result.url.also { resolvedShortLinks[trimmed] = it }
+                ResolveResult.Permanent -> null.also { resolvedShortLinks[trimmed] = null }
+                ResolveResult.Retryable -> null // offline: skip the check, try again later
+            }
+        }
+        return target?.let { LinkIdentity.cleaned(it) } ?: LinkIdentity.None
+    }
+
+    /** Skips the duplicate confirmation for this save (the user chose "Add anyway"). */
+    private var duplicateConfirmed = false
+
+    fun onConfirmDuplicate() {
+        duplicateConfirmed = true
+        _state.update { it.copy(confirmDuplicate = null) }
+        onSave()
+    }
+
+    fun onCancelDuplicate() = _state.update { it.copy(confirmDuplicate = null) }
+
+    /* Clipboard -------------------------------------------------------------------------------- */
+
+    private var clipboardHandled = false
+
+    /**
+     * Whether the screen should read the clipboard now: only once, for a new item whose link is
+     * still empty (reading shows Android's "pasted from clipboard" notice, so avoid needless reads).
+     */
+    fun shouldReadClipboard(): Boolean {
+        val s = _state.value
+        return !clipboardHandled && !s.isLoading && !s.isEditing && s.link.isBlank() && route.sharedUrl.isNullOrBlank()
+    }
+
+    fun onClipboardText(text: String?) {
+        if (!shouldReadClipboard()) return
+        clipboardHandled = true
+        clipboardText = text
+        val url = Links.extractUrl(text) ?: return
+        _state.update { it.copy(clipboardLink = url) }
+    }
+
+    private var clipboardText: String? = null
+
+    /** Fills the link (and the name from the copied text, if empty) and loads the page details. */
+    fun onUseClipboardLink() {
+        val url = _state.value.clipboardLink ?: return
+        val title = Links.extractTitle(clipboardText, subject = null)
+        _state.update {
+            it.copy(link = url, name = it.name.ifBlank { title.orEmpty() }, clipboardLink = null)
+        }
+        fetchPreview()
+    }
+
+    fun onDismissClipboardLink() = _state.update { it.copy(clipboardLink = null) }
 
     private suspend fun load() {
         if (route.itemId > 0) {
@@ -149,7 +252,9 @@ class ItemEditorViewModel @Inject constructor(
     }
 
     fun onNameChange(v: String) = _state.update { it.copy(name = v, nameError = false) }
-    fun onPriceChange(v: String) = _state.update { it.copy(price = v.filterPriceInput(), priceError = false) }
+    fun onPriceChange(v: String) = _state.update {
+        it.copy(price = v.filterPriceInput(), priceError = false, pagePrice = it.pagePrice?.copy(autofilled = false))
+    }
     fun onCategoryChange(id: Long) = _state.update { it.copy(categoryId = id) }
     fun onPriorityChange(p: Priority) = _state.update { it.copy(priority = p) }
     fun onNoteChange(v: String) = _state.update { it.copy(note = v) }
@@ -158,7 +263,11 @@ class ItemEditorViewModel @Inject constructor(
     fun onTargetPriceChange(v: String) = _state.update { it.copy(targetPrice = v.filterPriceInput(), targetPriceError = false) }
 
     fun onLinkChange(v: String) = _state.update {
-        it.copy(link = v, previewStatus = if (v.isBlank()) PreviewStatus.IDLE else it.previewStatus)
+        it.copy(
+            link = v,
+            previewStatus = if (v.isBlank()) PreviewStatus.IDLE else it.previewStatus,
+            clipboardLink = null, // typing a link answers the clipboard suggestion
+        )
     }
 
     /** Loads the product page and fills in name and image where empty. */
@@ -168,13 +277,29 @@ class ItemEditorViewModel @Inject constructor(
         _state.update { it.copy(link = url, previewStatus = PreviewStatus.LOADING) }
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
-            val preview = runCatching { previewFetcher.fetch(url) }.getOrNull()
+            val preview = try {
+                previewFetcher.fetch(url)
+            } catch (e: CancellationException) {
+                throw e // a newer fetch replaced this one; don't overwrite its state
+            } catch (e: Exception) {
+                null
+            }
+            val appCurrency = settings.settings.first().currencyCode
             _state.update { s ->
                 if (preview == null) {
                     s.copy(previewStatus = PreviewStatus.FAILED)
                 } else {
                     val image = preview.imageUrl.takeIf { it.startsWith("http") }
+                    val pagePrice = preview.price
+                    // Only fill prices in the app's currency; otherwise just show what the page says.
+                    val sameCurrency = preview.currency == null || preview.currency == appCurrency
+                    val autofill = pagePrice != null && sameCurrency && s.price.isBlank()
                     s.copy(
+                        price = if (autofill) Money.toInput(pagePrice) else s.price,
+                        priceError = s.priceError && !autofill,
+                        pagePrice = pagePrice?.let {
+                            PagePriceHint(Money.format(it, preview.currency ?: appCurrency), autofilled = autofill)
+                        },
                         previewStatus = PreviewStatus.DONE,
                         name = s.name.ifBlank { Links.cleanTitle(preview.title, preview.siteName).take(120) },
                         nameError = s.nameError && s.name.isBlank() && preview.title.isBlank(),
@@ -241,6 +366,15 @@ class ItemEditorViewModel @Inject constructor(
         _state.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             val base = original
+            // New items: make sure the product isn't already saved (the warning under the link field
+            // is easy to miss, and a short link's check may still be running).
+            if (base == null && !duplicateConfirmed && s.link.isNotBlank()) {
+                val duplicate = withTimeoutOrNull(DUPLICATE_CHECK_TIMEOUT_MS) { findDuplicate(s.link) }
+                if (duplicate != null) {
+                    _state.update { it.copy(isSaving = false, duplicateOf = duplicate, confirmDuplicate = duplicate) }
+                    return@launch
+                }
+            }
             val newItemCurrency = if (base == null) settings.settings.first().currencyCode else null
             val item = (base ?: WishItem(name = "", price = 0.0, category = category, currency = newItemCurrency)).copy(
                 name = s.name.trim(),
@@ -275,6 +409,10 @@ class ItemEditorViewModel @Inject constructor(
         if (leftovers.isNotEmpty()) {
             appScope.launch { leftovers.forEach { imageStorage.deleteIfLocal(it) } }
         }
+    }
+
+    private companion object {
+        const val DUPLICATE_CHECK_TIMEOUT_MS = 5_000L
     }
 
     private fun String.filterPriceInput(): String = filter { it.isDigit() || it == '.' || it == ',' }.take(15)

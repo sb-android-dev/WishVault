@@ -52,6 +52,11 @@ object Dates {
     fun formatDate(millis: Long): String =
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(toLocalDate(millis))
 
+    /** e.g. "21 Nov 2026, 5:23 pm" (locale-dependent). */
+    fun formatDateTime(millis: Long): String =
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .format(Instant.ofEpochMilli(millis).atZone(zone))
+
     fun daysUntil(millis: Long, today: LocalDate = LocalDate.now(zone)): Long =
         java.time.temporal.ChronoUnit.DAYS.between(today, toLocalDate(millis))
 }

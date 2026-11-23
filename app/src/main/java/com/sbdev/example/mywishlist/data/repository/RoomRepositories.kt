@@ -10,6 +10,8 @@ import com.sbdev.example.mywishlist.domain.model.DeletedItem
 import com.sbdev.example.mywishlist.domain.model.InvalidItemException
 import com.sbdev.example.mywishlist.domain.model.PricePoint
 import com.sbdev.example.mywishlist.domain.model.SyncStatus
+import com.sbdev.example.mywishlist.domain.pricecheck.PriceChange
+import com.sbdev.example.mywishlist.domain.pricecheck.PriceCheckRules
 import com.sbdev.example.mywishlist.domain.url.LinkIdentity
 import com.sbdev.example.mywishlist.domain.url.LinkResolutionScheduler
 import com.sbdev.example.mywishlist.domain.url.ProductUrlNormalizer
@@ -123,6 +125,45 @@ class RoomWishItemRepository @Inject constructor(
                     (includeUnresolvedShortHashes && ProductUrlNormalizer.isShortLink(row.normalizedUrl))
                 )
         }.map { it.id }
+
+    override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItem> =
+        itemDao.getDueForPriceCheck(checkedBefore, limit).map { it.toDomain() }
+
+    override suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange =
+        db.withTransaction {
+            val entity = itemDao.getEntity(id) ?: return@withTransaction PriceChange.NOT_FOUND
+            val change = PriceCheckRules.evaluate(entity.price, newPrice)
+            when (change) {
+                PriceChange.NOT_FOUND, PriceChange.UNCHANGED -> itemDao.setLastChecked(id, checkedAt)
+                PriceChange.DROPPED, PriceChange.INCREASED -> {
+                    val dropped = change == PriceChange.DROPPED
+                    itemDao.update(
+                        entity.copy(
+                            price = newPrice!!,
+                            previousPrice = entity.price,
+                            lastCheckedAt = checkedAt,
+                            updatedAt = checkedAt,
+                            // A new drop is unread and shows again even if an earlier one was dismissed;
+                            // a rise makes any unread drop alert stale.
+                            hasUnreadDrop = dropped,
+                            isAlertDismissed = if (dropped) false else entity.isAlertDismissed,
+                            syncStatus = SyncStatus.PENDING.name,
+                        )
+                    )
+                    historyDao.insert(PriceHistoryEntity(itemId = id, price = newPrice, recordedAt = checkedAt))
+                }
+            }
+            change
+        }
+
+    override suspend fun findByProductHash(productHash: String): List<WishItem> =
+        itemDao.getByProductHash(productHash).map { it.toDomain() }
+
+    override suspend fun markDropSeen(id: Long) = itemDao.markDropSeen(id)
+
+    override suspend fun dismissDropAlert(id: Long) = itemDao.setAlertDismissed(id, true)
+
+    override suspend fun restoreDropAlert(id: Long) = itemDao.setAlertDismissed(id, false)
 
     private suspend fun scheduleResolutionIfPending(id: Long) {
         val entity = itemDao.getEntity(id) ?: return

@@ -68,6 +68,27 @@ interface WishItemDao {
     )
     suspend fun updateLinkIdentity(id: Long, expectedLink: String, normalizedUrl: String?, productHash: String?, now: Long): Int
 
+    @Transaction
+    @Query(
+        "SELECT * FROM wish_list_items WHERE is_purchased = 0 AND normalized_url IS NOT NULL " +
+            "AND (last_checked_at IS NULL OR last_checked_at < :checkedBefore) " +
+            "ORDER BY CASE WHEN last_checked_at IS NULL THEN 0 ELSE 1 END, last_checked_at ASC LIMIT :limit"
+    )
+    suspend fun getDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItemWithCategory>
+
+    @Transaction
+    @Query("SELECT * FROM wish_list_items WHERE product_hash = :productHash")
+    suspend fun getByProductHash(productHash: String): List<WishItemWithCategory>
+
+    @Query("UPDATE wish_list_items SET has_unread_drop = 0, sync_status = 'PENDING' WHERE id = :id AND has_unread_drop = 1")
+    suspend fun markDropSeen(id: Long)
+
+    @Query("UPDATE wish_list_items SET is_alert_dismissed = :dismissed, sync_status = 'PENDING' WHERE id = :id")
+    suspend fun setAlertDismissed(id: Long, dismissed: Boolean)
+
+    @Query("UPDATE wish_list_items SET last_checked_at = :checkedAt WHERE id = :id")
+    suspend fun setLastChecked(id: Long, checkedAt: Long)
+
     @Query("SELECT id, item_link AS link, normalized_url AS normalizedUrl FROM wish_list_items WHERE item_link != ''")
     suspend fun getLinks(): List<ItemLinkRow>
 

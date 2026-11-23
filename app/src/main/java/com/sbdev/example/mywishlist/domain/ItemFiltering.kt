@@ -18,10 +18,11 @@ fun List<WishItem>.applyQuery(query: ItemQuery): List<WishItem> {
             StatusFilter.ALL -> true
         }
         val categoryOk = query.categoryIds.isEmpty() || item.category.id in query.categoryIds
+        val storeOk = query.storeKeys.isEmpty() || StoreInfo.of(item)?.key in query.storeKeys
         val searchOk = term.isEmpty() ||
             item.name.contains(term, ignoreCase = true) ||
             item.note.contains(term, ignoreCase = true)
-        statusOk && categoryOk && searchOk
+        statusOk && categoryOk && storeOk && searchOk
     }
     return filtered.sortedWith(query.sort.comparator())
 }
