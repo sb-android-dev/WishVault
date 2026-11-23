@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.androidApplication)
-    alias(libs.plugins.kotlinAndroid)
     alias(libs.plugins.kotlinCompose)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.daggerHiltAndroid)
@@ -11,11 +10,11 @@ plugins {
 }
 
 configure<ApplicationExtension> {
-    namespace = "com.sbdev.example.mywishlist"
+    namespace = "com.sbdev.project.wishvault"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.sbdev.example.mywishlist"
+        applicationId = "com.sbdev.project.wishvault"
         minSdk = 24
         targetSdk = 37
         versionCode = 9

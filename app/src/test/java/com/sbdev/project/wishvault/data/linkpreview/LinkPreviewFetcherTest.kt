@@ -1,0 +1,74 @@
+package com.sbdev.project.wishvault.data.linkpreview
+
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+class LinkPreviewFetcherTest {
+
+    private lateinit var server: MockWebServer
+    private val fetcher = LinkPreviewFetcher(LinkPreviewFetcher.defaultClient())
+
+    @Before fun setUp() { server = MockWebServer().apply { start() } }
+    @After fun tearDown() { server.shutdown() }
+
+    private fun html(body: String) = MockResponse().setResponseCode(200)
+        .setHeader("Content-Type", "text/html; charset=utf-8").setBody(body)
+
+    @Test
+    fun `follows redirects with their cookies and parses the final page`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(301).setHeader("Location", "/product")
+            .setHeader("Set-Cookie", "session-id=abc; Path=/"))
+        server.enqueue(html("""
+            <html><head><title>Lamp</title>
+            <meta property="og:image" content="/img/lamp.jpg">
+            <script type="application/ld+json">{"@type":"Product","offers":{"price":"799","priceCurrency":"INR"}}</script>
+            </head></html>"""))
+
+        val preview = fetcher.fetch(server.url("/s/short").toString())!!
+
+        assertEquals("Lamp", preview.title)
+        assertEquals(server.url("/img/lamp.jpg").toString(), preview.imageUrl) // relative to the final URL
+        assertEquals(799.0, preview.price!!, 0.0)
+        assertEquals("INR", preview.currency)
+
+        val first = server.takeRequest()
+        val second = server.takeRequest()
+        assertEquals(true, first.getHeader("User-Agent")!!.contains("Mobile"))
+        assertEquals("en-IN,en;q=0.9", first.getHeader("Accept-Language"))
+        assertEquals("session-id=abc", second.getHeader("Cookie"))
+    }
+
+    @Test
+    fun `cookies do not leak into the next fetch`() = runTest {
+        server.enqueue(html("<html></html>").setHeader("Set-Cookie", "session-id=abc; Path=/"))
+        server.enqueue(html("<html></html>"))
+        fetcher.fetch(server.url("/one").toString())
+        fetcher.fetch(server.url("/two").toString())
+        server.takeRequest()
+        assertNull(server.takeRequest().getHeader("Cookie"))
+    }
+
+    @Test
+    fun `errors, non-html responses and bad input give null`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("missing"))
+        assertNull(fetcher.fetch(server.url("/missing").toString()))
+
+        server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "image/jpeg").setBody("binary"))
+        assertNull(fetcher.fetch(server.url("/photo.jpg").toString()))
+
+        assertNull(fetcher.fetch("not a url"))
+    }
+
+    @Test
+    fun `network failure gives null`() = runTest {
+        val url = server.url("/down").toString()
+        server.shutdown()
+        assertNull(fetcher.fetch(url))
+    }
+}
