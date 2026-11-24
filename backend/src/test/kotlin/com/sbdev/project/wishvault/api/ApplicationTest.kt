@@ -2,7 +2,6 @@ package com.sbdev.project.wishvault.api
 
 import com.sbdev.project.wishvault.api.model.ApiException
 import com.sbdev.project.wishvault.api.model.ProblemDetail
-import com.sbdev.project.wishvault.api.routes.ReadinessCheck
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.HttpResponse
@@ -16,7 +15,6 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.json.Json
-import org.koin.dsl.module
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -27,7 +25,7 @@ class ApplicationTest {
 
     private fun ApplicationTestBuilder.setUp(ready: Boolean = true) {
         application {
-            module(module { single<ReadinessCheck> { ReadinessCheck { ready } } })
+            module(fakeModule(ready = ready))
             routing {
                 get("/test/missing") { throw ApiException(HttpStatusCode.NotFound, "No such wish") }
                 get("/test/crash") { error("boom") }

@@ -51,12 +51,14 @@ class AppConfigTest {
 
     @Test
     fun `reads settings from the environment with defaults`() {
-        val config = AppConfig.fromEnv(mapOf("DATABASE_URL" to "postgresql://u:p@localhost/db"))
+        val key = "FIREBASE_SERVICE_ACCOUNT_JSON" to "{}"
+        val config = AppConfig.fromEnv(mapOf("DATABASE_URL" to "postgresql://u:p@localhost/db", key))
         assertEquals(AppConfig.DEFAULT_PORT, config.port)
         assertEquals(DatabaseConfig.DEFAULT_POOL_SIZE, config.database.maxPoolSize)
+        assertEquals("{}", config.firebase?.serviceAccountJson)
 
         val custom = AppConfig.fromEnv(
-            mapOf("DATABASE_URL" to "postgresql://localhost/db", "PORT" to "9000", "DATABASE_POOL_SIZE" to "3"),
+            mapOf("DATABASE_URL" to "postgresql://localhost/db", "PORT" to "9000", "DATABASE_POOL_SIZE" to "3", key),
         )
         assertEquals(9000, custom.port)
         assertEquals(3, custom.database.maxPoolSize)
@@ -64,6 +66,11 @@ class AppConfigTest {
 
     @Test
     fun `fails fast without a database URL`() {
-        assertFailsWith<IllegalStateException> { AppConfig.fromEnv(emptyMap()) }
+        assertFailsWith<IllegalStateException> { AppConfig.fromEnv(mapOf("FIREBASE_SERVICE_ACCOUNT_JSON" to "{}")) }
+    }
+
+    @Test
+    fun `fails fast without a Firebase key`() {
+        assertFailsWith<IllegalStateException> { AppConfig.fromEnv(mapOf("DATABASE_URL" to "postgresql://localhost/db")) }
     }
 }

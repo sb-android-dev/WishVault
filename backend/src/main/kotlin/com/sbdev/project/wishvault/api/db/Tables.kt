@@ -21,7 +21,7 @@ private fun <T : Any> Table.optFk(column: String, target: Column<T>, onDelete: R
 
 object Users : Table("users") {
     val id = varchar("id", 128)
-    val email = varchar("email", 320)
+    val email = varchar("email", 320).nullable()
     val displayName = varchar("display_name", 255).nullable()
     val createdAt = timestampWithTimeZone("created_at").databaseGenerated()
     val lastSeenAt = timestampWithTimeZone("last_seen_at").databaseGenerated()

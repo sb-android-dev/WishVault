@@ -29,6 +29,7 @@ dependencies {
     implementation(libs.ktor.server.status.pages)
     implementation(libs.ktor.server.call.logging)
     implementation(libs.ktor.server.call.id)
+    implementation(libs.ktor.server.auth)
 
     implementation(libs.koin.ktor)
     implementation(libs.koin.logger.slf4j)
@@ -40,6 +41,8 @@ dependencies {
     runtimeOnly(libs.flyway.postgresql)
     implementation(libs.hikari)
     runtimeOnly(libs.postgresql)
+
+    implementation(libs.firebase.admin)
 
     runtimeOnly(libs.logback.classic)
 

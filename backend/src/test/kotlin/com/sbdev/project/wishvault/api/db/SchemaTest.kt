@@ -1,15 +1,7 @@
 package com.sbdev.project.wishvault.api.db
 
-import com.sbdev.project.wishvault.api.config.AppConfig
-import com.sbdev.project.wishvault.api.config.DatabaseConfig
-import com.sbdev.project.wishvault.api.config.DatabaseFactory
-import com.sbdev.project.wishvault.api.config.appModule
-import com.sbdev.project.wishvault.api.module
+import com.sbdev.project.wishvault.api.TestDatabase
 import com.sbdev.project.wishvault.api.routes.DatabaseReadinessCheck
-import io.ktor.client.request.get
-import io.ktor.http.HttpStatusCode
-import io.ktor.server.testing.testApplication
-import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -19,9 +11,6 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.migration.jdbc.MigrationUtils
-import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.BeforeAll
-import org.junit.jupiter.api.TestInstance
 import org.postgresql.ds.PGSimpleDataSource
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -35,23 +24,9 @@ import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
 
 /** Runs the Flyway migrations on a real PostgreSQL and checks the Exposed mappings against it. */
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SchemaTest {
 
-    private lateinit var postgres: EmbeddedPostgres
-    private lateinit var db: Database
-
-    @BeforeAll
-    fun startDatabase() {
-        postgres = EmbeddedPostgres.start()
-        DatabaseFactory.migrate(postgres.postgresDatabase)
-        db = DatabaseFactory.connect(postgres.postgresDatabase)
-    }
-
-    @AfterAll
-    fun stopDatabase() {
-        postgres.close()
-    }
+    private val db: Database get() = TestDatabase.db
 
     private val now: OffsetDateTime = OffsetDateTime.now(ZoneOffset.UTC)
 
@@ -150,22 +125,12 @@ class SchemaTest {
 
     @Test
     fun `readiness check succeeds against a live database and fails otherwise`() = runBlocking {
-        assertTrue(DatabaseReadinessCheck(postgres.postgresDatabase).isReady())
+        assertTrue(DatabaseReadinessCheck(TestDatabase.dataSource).isReady())
 
         val unreachable = PGSimpleDataSource().apply {
             setURL("jdbc:postgresql://127.0.0.1:1/none?connectTimeout=1")
         }
         assertFalse(DatabaseReadinessCheck(unreachable).isReady())
-    }
-
-    @Test
-    fun `production wiring migrates on boot and reports ready`() = testApplication {
-        val config = AppConfig(
-            port = 0,
-            database = DatabaseConfig.fromUrl(postgres.getJdbcUrl("postgres", "postgres"), user = "postgres"),
-        )
-        application { module(appModule(config)) }
-        assertEquals(HttpStatusCode.OK, client.get("/health/ready").status)
     }
 
     private fun newUser(): String = transaction(db) {

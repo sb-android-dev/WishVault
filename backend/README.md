@@ -13,6 +13,11 @@ All settings come from environment variables:
 | `DATABASE_USER` / `DATABASE_PASSWORD` | no | Override the credentials in `DATABASE_URL` |
 | `DATABASE_POOL_SIZE` | no | Default 5 (Neon free-tier friendly) |
 | `PORT` | no | Default 8080 |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | yes* | The Firebase service-account key (the JSON itself, minified); used to verify sign-in tokens |
+| `GOOGLE_APPLICATION_CREDENTIALS` | yes* | Alternative for local runs: path to the key file |
+| `FIREBASE_PROJECT_ID` | no | If set, the key must belong to this project (`my-wishlist-b049f`) |
+
+\* One of the two is required. Never commit the key; `.gitignore` covers `*-firebase-adminsdk-*.json`.
 
 Database migrations (`src/main/resources/db/migration`) run automatically at startup.
 
@@ -39,5 +44,10 @@ set -a; . ./.env.local; set +a; ./gradlew run
 | :--- | :--- | :--- |
 | `GET` | `/health/live` | Process is up |
 | `GET` | `/health/ready` | Database reachable (`SELECT 1`), else `503` |
+| `GET` | `/api/v1/me` | Signed-in user's profile (creates the account on first request) |
+
+Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
+`401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and
+`503` means the token couldn't be checked right now (don't sign the user out).
 
 Errors are RFC 7807 `application/problem+json` bodies that include the request's `X-Request-Id`.

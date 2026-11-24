@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.api.config
 
+import java.io.File
 import java.net.URI
 import java.net.URLDecoder
 
@@ -7,6 +8,8 @@ import java.net.URLDecoder
 data class AppConfig(
     val port: Int,
     val database: DatabaseConfig,
+    /** Null only in tests that don't exercise sign-in; [fromEnv] always sets it. */
+    val firebase: FirebaseConfig? = null,
 ) {
     companion object {
         const val DEFAULT_PORT = 8080
@@ -22,7 +25,37 @@ data class AppConfig(
                     password = env["DATABASE_PASSWORD"],
                     maxPoolSize = env["DATABASE_POOL_SIZE"]?.toIntOrNull() ?: DatabaseConfig.DEFAULT_POOL_SIZE,
                 ),
+                firebase = FirebaseConfig.fromEnv(env),
             )
+        }
+    }
+}
+
+/**
+ * The Firebase service-account key (JSON), used to verify sign-in tokens and, later, to send
+ * push notifications.
+ */
+class FirebaseConfig(
+    val serviceAccountJson: String,
+    /** When set, the key must belong to this Firebase project. */
+    val expectedProjectId: String? = null,
+) {
+    override fun toString() = "FirebaseConfig(expectedProjectId=$expectedProjectId)"
+
+    companion object {
+        /**
+         * Reads the key from `FIREBASE_SERVICE_ACCOUNT_JSON` (the JSON itself, as stored in the
+         * host's secrets) or, for local runs, from the file named by
+         * `GOOGLE_APPLICATION_CREDENTIALS`.
+         */
+        fun fromEnv(env: Map<String, String>): FirebaseConfig {
+            val json = env["FIREBASE_SERVICE_ACCOUNT_JSON"]?.takeIf { it.isNotBlank() }
+                ?: env["GOOGLE_APPLICATION_CREDENTIALS"]?.takeIf { it.isNotBlank() }?.let { path ->
+                    File(path).takeIf { it.isFile }?.readText()
+                        ?: error("GOOGLE_APPLICATION_CREDENTIALS points to a missing file: $path")
+                }
+                ?: error("Set FIREBASE_SERVICE_ACCOUNT_JSON (or GOOGLE_APPLICATION_CREDENTIALS) to the Firebase service-account key")
+            return FirebaseConfig(json, env["FIREBASE_PROJECT_ID"]?.takeIf { it.isNotBlank() })
         }
     }
 }
