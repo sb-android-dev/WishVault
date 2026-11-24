@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+build/
+out/
+.idea/
+*.iml
+
+# Local secrets: DATABASE_URL, the Firebase service-account key, CRON_SECRET
+.env
+*.env
+service-account*.json
+*-firebase-adminsdk-*.json
