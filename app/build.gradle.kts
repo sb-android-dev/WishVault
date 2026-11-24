@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.daggerHiltAndroid)
     alias(libs.plugins.googleDevKsp)
+    alias(libs.plugins.googleServices)
 }
 
 configure<ApplicationExtension> {
@@ -100,6 +101,9 @@ dependencies {
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
+
+    // Firebase (versions come from the BoM)
+    implementation(platform(libs.firebase.bom))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
