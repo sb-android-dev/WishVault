@@ -16,6 +16,15 @@ All settings come from environment variables:
 
 Database migrations (`src/main/resources/db/migration`) run automatically at startup.
 
+For local runs, keep the variables in `backend/.env.local` (git-ignored). Quote values, since
+Neon URLs contain `&`. To fetch the pooled URL with the Neon CLI:
+
+```sh
+neon login
+echo "DATABASE_URL='$(neon cs production --project-id odd-frog-84241008 --pooled)'" > .env.local
+set -a; . ./.env.local; set +a; ./gradlew run
+```
+
 ## Commands
 
 ```sh
