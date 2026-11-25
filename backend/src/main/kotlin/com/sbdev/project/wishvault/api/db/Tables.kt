@@ -1,0 +1,116 @@
+package com.sbdev.project.wishvault.api.db
+
+import org.jetbrains.exposed.v1.core.Column
+import org.jetbrains.exposed.v1.core.ReferenceOption
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.javatime.CurrentTimestampWithTimeZone
+import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+
+/*
+ * Exposed mappings of the tables created by the Flyway migrations in resources/db/migration.
+ * Flyway owns the schema; these objects only describe it for queries. Keep both in step
+ * (SchemaTest checks they agree).
+ */
+
+/** Foreign key named and behaving like the ones PostgreSQL creates for the SQL migrations. */
+private fun <T : Any> Table.fk(column: String, target: Column<T>, onDelete: ReferenceOption): Column<T> =
+    reference(column, target, onDelete = onDelete, onUpdate = ReferenceOption.NO_ACTION, fkName = "${tableName}_${column}_fkey")
+
+private fun <T : Any> Table.optFk(column: String, target: Column<T>, onDelete: ReferenceOption): Column<T?> =
+    optReference(column, target, onDelete = onDelete, onUpdate = ReferenceOption.NO_ACTION, fkName = "${tableName}_${column}_fkey")
+
+object Users : Table("users") {
+    val id = varchar("id", 128)
+    val email = varchar("email", 320).nullable()
+    val displayName = varchar("display_name", 255).nullable()
+    val createdAt = timestampWithTimeZone("created_at").databaseGenerated()
+    val lastSeenAt = timestampWithTimeZone("last_seen_at").databaseGenerated()
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Columns shared by every table the app syncs. */
+abstract class SyncedTable(name: String) : Table(name) {
+    val id = uuid("id")
+    val userId = fk("user_id", Users.id, ReferenceOption.CASCADE)
+    val createdAt = timestampWithTimeZone("created_at")
+    val updatedAt = timestampWithTimeZone("updated_at")
+    val deletedAt = timestampWithTimeZone("deleted_at").nullable()
+
+    /** Assigned by a trigger on every write; the change-feed cursor. */
+    val changeSeq = long("change_seq").databaseGenerated()
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Wishlists : SyncedTable("wishlists") {
+    val name = varchar("name", 100)
+    val emoji = varchar("emoji", 16).default("")
+    val sortIndex = integer("sort_index").default(0)
+}
+
+object Categories : SyncedTable("categories") {
+    val name = varchar("name", 100)
+    val color = integer("color")
+    val background = integer("background")
+    val icon = varchar("icon", 64)
+}
+
+object WishlistItems : SyncedTable("wishlist_items") {
+    val listId = fk("list_id", Wishlists.id, ReferenceOption.CASCADE)
+    val categoryId = optFk("category_id", Categories.id, ReferenceOption.SET_NULL)
+    val name = text("name")
+    val note = text("note").default("")
+    val url = text("url").nullable()
+    val normalizedUrl = text("normalized_url").nullable()
+    val productHash = varchar("product_hash", 64).nullable()
+    val imageUrl = text("image_url").nullable()
+    val priority = short("priority").default(0)
+    val currentPrice = decimal("current_price", 12, 2).nullable()
+    val initialPrice = decimal("initial_price", 12, 2).nullable()
+    val previousPrice = decimal("previous_price", 12, 2).nullable()
+    val targetPrice = decimal("target_price", 12, 2).nullable()
+    val currency = varchar("currency", 10).nullable()
+    val status = varchar("status", 20).default(ItemStatus.ACTIVE.name)
+    val isPurchased = bool("is_purchased").default(false)
+    val purchasedAt = timestampWithTimeZone("purchased_at").nullable()
+    val targetDate = timestampWithTimeZone("target_date").nullable()
+    val contentHash = varchar("content_hash", 64).nullable()
+    val lastCheckedAt = timestampWithTimeZone("last_checked_at").nullable()
+}
+
+/** Values of [WishlistItems.status]. */
+enum class ItemStatus { ACTIVE, TARGET_REACHED, PAUSED }
+
+object PriceHistory : Table("price_history") {
+    val id = long("id").autoIncrement()
+    val itemId = fk("item_id", WishlistItems.id, ReferenceOption.CASCADE)
+    val price = decimal("price", 12, 2)
+    val recordedAt = timestampWithTimeZone("recorded_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+object FcmTokens : Table("fcm_tokens") {
+    val token = text("token")
+    val userId = fk("user_id", Users.id, ReferenceOption.CASCADE)
+    val deviceModel = varchar("device_model", 100).nullable()
+    val createdAt = timestampWithTimeZone("created_at").databaseGenerated()
+    val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    override val primaryKey = PrimaryKey(token)
+}
+
+object JobRuns : Table("job_runs") {
+    val idempotencyKey = varchar("idempotency_key", 128)
+    val status = varchar("status", 20)
+    val startedAt = timestampWithTimeZone("started_at").databaseGenerated()
+    val completedAt = timestampWithTimeZone("completed_at").nullable()
+    val itemsProcessed = integer("items_processed").default(0)
+    val error = text("error").nullable()
+
+    override val primaryKey = PrimaryKey(idempotencyKey)
+}
+
+/** Values of [JobRuns.status]. */
+enum class JobStatus { RUNNING, COMPLETED, FAILED }

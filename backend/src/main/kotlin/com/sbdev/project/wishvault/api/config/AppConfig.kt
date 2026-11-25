@@ -1,0 +1,109 @@
+package com.sbdev.project.wishvault.api.config
+
+import java.io.File
+import java.net.URI
+import java.net.URLDecoder
+
+/** Server settings, read from environment variables so nothing secret lives in the repo. */
+data class AppConfig(
+    val port: Int,
+    val database: DatabaseConfig,
+    /** Null only in tests that don't exercise sign-in; [fromEnv] always sets it. */
+    val firebase: FirebaseConfig? = null,
+    /** True when a proxy (the host's load balancer) sits in front; see ProtectionConfig. */
+    val behindProxy: Boolean = false,
+    /** Build identifier (`APP_VERSION`, set by the Docker image); reported by `/health/live`. */
+    val version: String? = null,
+) {
+    companion object {
+        const val DEFAULT_PORT = 8080
+
+        fun fromEnv(env: Map<String, String> = System.getenv()): AppConfig {
+            val databaseUrl = env["DATABASE_URL"]?.takeIf { it.isNotBlank() }
+                ?: error("DATABASE_URL is not set")
+            return AppConfig(
+                port = env["PORT"]?.toIntOrNull() ?: DEFAULT_PORT,
+                database = DatabaseConfig.fromUrl(
+                    url = databaseUrl,
+                    user = env["DATABASE_USER"],
+                    password = env["DATABASE_PASSWORD"],
+                    maxPoolSize = env["DATABASE_POOL_SIZE"]?.toIntOrNull() ?: DatabaseConfig.DEFAULT_POOL_SIZE,
+                ),
+                firebase = FirebaseConfig.fromEnv(env),
+                behindProxy = env["BEHIND_PROXY"].toBoolean(),
+                version = env["APP_VERSION"]?.takeIf { it.isNotBlank() },
+            )
+        }
+    }
+}
+
+/**
+ * The Firebase service-account key (JSON), used to verify sign-in tokens and, later, to send
+ * push notifications.
+ */
+class FirebaseConfig(
+    val serviceAccountJson: String,
+    /** When set, the key must belong to this Firebase project. */
+    val expectedProjectId: String? = null,
+) {
+    override fun toString() = "FirebaseConfig(expectedProjectId=$expectedProjectId)"
+
+    companion object {
+        /**
+         * Reads the key from `FIREBASE_SERVICE_ACCOUNT_JSON` (the JSON itself, as stored in the
+         * host's secrets) or, for local runs, from the file named by
+         * `GOOGLE_APPLICATION_CREDENTIALS`.
+         */
+        fun fromEnv(env: Map<String, String>): FirebaseConfig {
+            val json = env["FIREBASE_SERVICE_ACCOUNT_JSON"]?.takeIf { it.isNotBlank() }
+                ?: env["GOOGLE_APPLICATION_CREDENTIALS"]?.takeIf { it.isNotBlank() }?.let { path ->
+                    File(path).takeIf { it.isFile }?.readText()
+                        ?: error("GOOGLE_APPLICATION_CREDENTIALS points to a missing file: $path")
+                }
+                ?: error("Set FIREBASE_SERVICE_ACCOUNT_JSON (or GOOGLE_APPLICATION_CREDENTIALS) to the Firebase service-account key")
+            return FirebaseConfig(json, env["FIREBASE_PROJECT_ID"]?.takeIf { it.isNotBlank() })
+        }
+    }
+}
+
+data class DatabaseConfig(
+    val jdbcUrl: String,
+    val user: String?,
+    val password: String?,
+    val maxPoolSize: Int = DEFAULT_POOL_SIZE,
+) {
+    override fun toString() = "DatabaseConfig(jdbcUrl=$jdbcUrl, user=$user, maxPoolSize=$maxPoolSize)"
+
+    companion object {
+        /** Fits within the connection limits of Neon's free tier. */
+        const val DEFAULT_POOL_SIZE = 5
+
+        /**
+         * Accepts either a JDBC URL or the `postgresql://user:password@host/db?sslmode=require`
+         * connection string the Neon console shows. Credentials passed separately win over those
+         * in the URL.
+         */
+        fun fromUrl(url: String, user: String? = null, password: String? = null, maxPoolSize: Int = DEFAULT_POOL_SIZE): DatabaseConfig {
+            if (url.startsWith("jdbc:")) return DatabaseConfig(url, user, password, maxPoolSize)
+
+            val uri = URI(url)
+            require(uri.scheme == "postgres" || uri.scheme == "postgresql") { "Unsupported database URL scheme: ${uri.scheme}" }
+            val (urlUser, urlPassword) = uri.rawUserInfo?.split(':', limit = 2)
+                ?.map { URLDecoder.decode(it, Charsets.UTF_8) }
+                .let { it?.getOrNull(0) to it?.getOrNull(1) }
+            val hostPort = if (uri.port == -1) uri.host else "${uri.host}:${uri.port}"
+            // pgjdbc spells libpq's channel_binding option as channelBinding.
+            val query = uri.rawQuery?.split('&')
+                ?.filter { it.isNotEmpty() }
+                ?.joinToString("&") { if (it.startsWith("channel_binding=")) "channelBinding=" + it.substringAfter('=') else it }
+                ?.let { "?$it" }
+                .orEmpty()
+            return DatabaseConfig(
+                jdbcUrl = "jdbc:postgresql://$hostPort${uri.rawPath}$query",
+                user = user ?: urlUser,
+                password = password ?: urlPassword,
+                maxPoolSize = maxPoolSize,
+            )
+        }
+    }
+}

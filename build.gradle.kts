@@ -5,4 +5,5 @@ plugins {
     alias(libs.plugins.kotlinSerialization) apply false
     alias(libs.plugins.daggerHiltAndroid) apply false
     alias(libs.plugins.googleDevKsp) apply false
+    alias(libs.plugins.googleServices) apply false
 }
