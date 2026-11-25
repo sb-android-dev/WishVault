@@ -8,6 +8,7 @@ import com.sbdev.project.wishvault.api.auth.TokenVerificationUnavailableExceptio
 import com.sbdev.project.wishvault.api.auth.TokenVerifier
 import com.sbdev.project.wishvault.api.auth.UserProvisioner
 import com.sbdev.project.wishvault.api.config.DatabaseFactory
+import com.sbdev.project.wishvault.api.plugins.ProtectionConfig
 import com.sbdev.project.wishvault.api.repository.DeviceRepository
 import com.sbdev.project.wishvault.api.repository.SyncRepository
 import com.sbdev.project.wishvault.api.repository.SyncValidator
@@ -94,7 +95,9 @@ fun fakeFirebaseModule(identity: IdentityProvider = FakeIdentityProvider()) = mo
 fun fakeModule(
     users: UserRepository = InMemoryUserRepository(),
     ready: Boolean = true,
+    protection: ProtectionConfig = ProtectionConfig(),
 ) = module {
+    single { protection }
     single<ReadinessCheck> { ReadinessCheck { ready } }
     single<TokenVerifier> { FakeTokenVerifier() }
     single { users }

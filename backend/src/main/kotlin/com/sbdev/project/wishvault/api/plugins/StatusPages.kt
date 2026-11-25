@@ -8,6 +8,7 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.application.log
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.PayloadTooLargeException
 import io.ktor.server.plugins.callid.callId
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.path
@@ -21,6 +22,9 @@ fun Application.configureStatusPages() {
     install(StatusPages) {
         exception<ApiException> { call, cause ->
             call.respondProblem(cause.status, cause.message, cause.type)
+        }
+        exception<PayloadTooLargeException> { call, _ ->
+            call.respondProblem(HttpStatusCode.PayloadTooLarge, "The request body is too large")
         }
         exception<BadRequestException> { call, cause ->
             // Covers malformed JSON and missing or invalid parameters.
@@ -37,6 +41,7 @@ fun Application.configureStatusPages() {
             HttpStatusCode.MethodNotAllowed,
             HttpStatusCode.UnsupportedMediaType,
             HttpStatusCode.PayloadTooLarge,
+            HttpStatusCode.TooManyRequests, // the rate limiter has already set Retry-After
         ) { call, status ->
             call.respondProblem(status)
         }

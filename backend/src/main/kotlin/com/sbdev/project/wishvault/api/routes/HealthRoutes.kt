@@ -31,7 +31,8 @@ class DatabaseReadinessCheck(private val dataSource: DataSource) : ReadinessChec
 }
 
 /**
- * - `GET /health/live`: the process is up (no dependencies checked).
+ * - `GET /health/live`: the process is up (no dependencies checked, never rate limited). Point
+ *   the host's health check here: probing `/ready` instead would keep Neon from ever suspending.
  * - `GET /health/ready`: the database is reachable; `503` otherwise.
  */
 fun Route.healthRoutes(readiness: ReadinessCheck) {
@@ -39,6 +40,7 @@ fun Route.healthRoutes(readiness: ReadinessCheck) {
         get("/live") {
             call.respond(HealthStatus("UP"))
         }
+        // Counts against the per-IP rate limit: each call queries the database, which wakes Neon.
         get("/ready") {
             if (readiness.isReady()) {
                 call.respond(HealthStatus("UP"))

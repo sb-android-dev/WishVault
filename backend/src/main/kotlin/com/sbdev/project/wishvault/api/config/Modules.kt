@@ -8,6 +8,7 @@ import com.sbdev.project.wishvault.api.auth.FirebaseTokenVerifier
 import com.sbdev.project.wishvault.api.auth.IdentityProvider
 import com.sbdev.project.wishvault.api.auth.TokenVerifier
 import com.sbdev.project.wishvault.api.auth.UserProvisioner
+import com.sbdev.project.wishvault.api.plugins.ProtectionConfig
 import com.sbdev.project.wishvault.api.repository.DeviceRepository
 import com.sbdev.project.wishvault.api.repository.ExposedUserRepository
 import com.sbdev.project.wishvault.api.repository.SyncRepository
@@ -29,6 +30,7 @@ import javax.sql.DataSource
  */
 fun appModule(config: AppConfig) = module {
     single { config }
+    single { ProtectionConfig(behindProxy = config.behindProxy) }
     single { DatabaseFactory.createDataSource(config.database) }
         .onClose { it?.close() }
         .bind<DataSource>()

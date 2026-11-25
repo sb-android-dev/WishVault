@@ -30,6 +30,9 @@ dependencies {
     implementation(libs.ktor.server.call.logging)
     implementation(libs.ktor.server.call.id)
     implementation(libs.ktor.server.auth)
+    implementation(libs.ktor.server.rate.limit)
+    implementation(libs.ktor.server.body.limit)
+    implementation(libs.ktor.server.forwarded.header)
 
     implementation(libs.koin.ktor)
     implementation(libs.koin.logger.slf4j)

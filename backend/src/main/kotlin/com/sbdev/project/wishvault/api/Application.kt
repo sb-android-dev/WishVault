@@ -5,8 +5,10 @@ import com.sbdev.project.wishvault.api.config.appModule
 import com.sbdev.project.wishvault.api.plugins.FIREBASE_AUTH
 import com.sbdev.project.wishvault.api.plugins.configureAuthentication
 import com.sbdev.project.wishvault.api.plugins.configureCallLogging
+import com.sbdev.project.wishvault.api.plugins.configureProtection
 import com.sbdev.project.wishvault.api.plugins.configureSerialization
 import com.sbdev.project.wishvault.api.plugins.configureStatusPages
+import com.sbdev.project.wishvault.api.plugins.userRateLimited
 import com.sbdev.project.wishvault.api.routes.healthRoutes
 import com.sbdev.project.wishvault.api.routes.syncRoutes
 import com.sbdev.project.wishvault.api.routes.userRoutes
@@ -42,14 +44,17 @@ fun Application.module(vararg dependencies: Module) {
     configureCallLogging()
     configureSerialization()
     configureStatusPages()
+    configureProtection(get())
     configureAuthentication(verifier = get(), provisioner = get())
 
     routing {
         healthRoutes(get())
         authenticate(FIREBASE_AUTH) {
-            route("/api/v1") {
-                userRoutes(get(), get(), get())
-                syncRoutes(get(), get())
+            userRateLimited {
+                route("/api/v1") {
+                    userRoutes(get(), get(), get())
+                    syncRoutes(get(), get())
+                }
             }
         }
     }

@@ -10,6 +10,8 @@ data class AppConfig(
     val database: DatabaseConfig,
     /** Null only in tests that don't exercise sign-in; [fromEnv] always sets it. */
     val firebase: FirebaseConfig? = null,
+    /** True when a proxy (the host's load balancer) sits in front; see ProtectionConfig. */
+    val behindProxy: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_PORT = 8080
@@ -26,6 +28,7 @@ data class AppConfig(
                     maxPoolSize = env["DATABASE_POOL_SIZE"]?.toIntOrNull() ?: DatabaseConfig.DEFAULT_POOL_SIZE,
                 ),
                 firebase = FirebaseConfig.fromEnv(env),
+                behindProxy = env["BEHIND_PROXY"].toBoolean(),
             )
         }
     }

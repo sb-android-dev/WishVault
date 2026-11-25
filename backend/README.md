@@ -16,6 +16,7 @@ All settings come from environment variables:
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | yes* | The Firebase service-account key (the JSON itself, minified); used to verify sign-in tokens |
 | `GOOGLE_APPLICATION_CREDENTIALS` | yes* | Alternative for local runs: path to the key file |
 | `FIREBASE_PROJECT_ID` | no | If set, the key must belong to this project (`my-wishlist-b049f`) |
+| `BEHIND_PROXY` | no | `true` on hosts with a load balancer: the last `X-Forwarded-For` hop becomes the client IP for rate limiting |
 
 \* One of the two is required. Never commit the key; `.gitignore` covers `*-firebase-adminsdk-*.json`.
 
@@ -67,5 +68,12 @@ Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a 
 - Every new `currentPrice` on an item is recorded as a price-history point.
 - `GET /changes`: start with `since=0`, then pass `nextCursor`; repeat while `hasMore` is true.
   The cursor is a server-assigned sequence (`change_seq`), never a device clock.
+
+### Limits
+
+- 600 requests/minute per signed-in user and 1,200 per client IP (everything except
+  `/health/live`, which the host's health check should use). Over the limit: `429` with
+  `Retry-After` (seconds); back off and retry.
+- Request bodies up to 64 KB; larger ones get `413`.
 
 Errors are RFC 7807 `application/problem+json` bodies that include the request's `X-Request-Id`.
