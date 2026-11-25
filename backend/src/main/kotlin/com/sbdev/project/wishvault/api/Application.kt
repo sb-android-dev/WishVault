@@ -21,6 +21,7 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import org.koin.core.module.Module
 import org.koin.ktor.ext.get
+import org.koin.ktor.ext.getKoin
 import org.koin.ktor.plugin.Koin
 import org.koin.logger.slf4jLogger
 
@@ -48,7 +49,7 @@ fun Application.module(vararg dependencies: Module) {
     configureAuthentication(verifier = get(), provisioner = get())
 
     routing {
-        healthRoutes(get())
+        healthRoutes(get(), getKoin().getOrNull<AppConfig>()?.version)
         authenticate(FIREBASE_AUTH) {
             userRateLimited {
                 route("/api/v1") {

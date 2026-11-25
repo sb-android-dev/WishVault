@@ -12,6 +12,8 @@ data class AppConfig(
     val firebase: FirebaseConfig? = null,
     /** True when a proxy (the host's load balancer) sits in front; see ProtectionConfig. */
     val behindProxy: Boolean = false,
+    /** Build identifier (`APP_VERSION`, set by the Docker image); reported by `/health/live`. */
+    val version: String? = null,
 ) {
     companion object {
         const val DEFAULT_PORT = 8080
@@ -29,6 +31,7 @@ data class AppConfig(
                 ),
                 firebase = FirebaseConfig.fromEnv(env),
                 behindProxy = env["BEHIND_PROXY"].toBoolean(),
+                version = env["APP_VERSION"]?.takeIf { it.isNotBlank() },
             )
         }
     }

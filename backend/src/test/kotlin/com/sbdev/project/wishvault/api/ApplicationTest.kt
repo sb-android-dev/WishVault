@@ -1,5 +1,7 @@
 package com.sbdev.project.wishvault.api
 
+import com.sbdev.project.wishvault.api.config.AppConfig
+import com.sbdev.project.wishvault.api.config.DatabaseConfig
 import com.sbdev.project.wishvault.api.model.ApiException
 import com.sbdev.project.wishvault.api.model.ProblemDetail
 import io.ktor.client.request.get
@@ -15,6 +17,7 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.json.Json
+import org.koin.dsl.module
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -39,6 +42,19 @@ class ApplicationTest {
         val response = client.get("/health/live")
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals("""{"status":"UP"}""", response.bodyAsText())
+    }
+
+    @Test
+    fun `liveness reports the running build when it is known`() = testApplication {
+        application {
+            module(
+                fakeModule(),
+                module {
+                    single { AppConfig(port = 0, database = DatabaseConfig("jdbc:postgresql://unused/db", null, null), version = "abc123") }
+                },
+            )
+        }
+        assertEquals("""{"status":"UP","version":"abc123"}""", client.get("/health/live").bodyAsText())
     }
 
     @Test

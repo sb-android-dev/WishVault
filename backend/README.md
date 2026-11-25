@@ -39,6 +39,27 @@ set -a; . ./.env.local; set +a; ./gradlew run
 ./gradlew buildFatJar   # build/libs/wishvault-backend.jar
 ```
 
+## Deployment (Koyeb)
+
+`.github/workflows/backend.yml` tests every change under `backend/` and builds the Docker image.
+On `master` it also publishes `ghcr.io/sb-android-dev/wishvault-backend:<commit>` (and `:latest`)
+and deploys that tag to Koyeb, then waits until `/health/live` reports the new commit.
+
+One-time setup:
+
+1. Merge to `master` once so the first image is published. Then make the GHCR package public
+   (GitHub → Packages → wishvault-backend → Package settings → Change visibility), or give Koyeb
+   a registry secret for it.
+2. Create a Koyeb **Web Service** from the Docker image `ghcr.io/sb-android-dev/wishvault-backend:latest`:
+   - Region: Singapore (next to Neon's `ap-southeast-1`), if your instance type allows it.
+   - Port `8080` (HTTP, route `/`); health check: HTTP `GET /health/live` on port 8080.
+     Not `/health/ready`: probing that every few seconds would keep Neon from ever suspending.
+   - Environment: `DATABASE_URL` (secret, Neon **pooled** URL), `FIREBASE_SERVICE_ACCOUNT_JSON`
+     (secret, the key JSON on one line), `FIREBASE_PROJECT_ID=my-wishlist-b049f`, `BEHIND_PROXY=true`.
+3. In the GitHub repo (Settings → Secrets and variables → Actions): secret `KOYEB_TOKEN`
+   (Koyeb → Settings → API), variables `KOYEB_SERVICE` (`<app>/<service>`) and `BACKEND_URL`
+   (`https://<app>-<org>.koyeb.app`). Until `KOYEB_SERVICE` is set, the deploy job is skipped.
+
 ## Endpoints so far
 
 | Method | Path | Description |

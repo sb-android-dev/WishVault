@@ -12,7 +12,11 @@ import kotlinx.serialization.Serializable
 import javax.sql.DataSource
 
 @Serializable
-data class HealthStatus(val status: String)
+data class HealthStatus(
+    val status: String,
+    /** Build that is running (the git commit in deployed images), so a deploy can be verified. */
+    val version: String? = null,
+)
 
 /** Whether the server can do useful work, i.e. whether its dependencies are reachable. */
 fun interface ReadinessCheck {
@@ -35,10 +39,10 @@ class DatabaseReadinessCheck(private val dataSource: DataSource) : ReadinessChec
  *   the host's health check here: probing `/ready` instead would keep Neon from ever suspending.
  * - `GET /health/ready`: the database is reachable; `503` otherwise.
  */
-fun Route.healthRoutes(readiness: ReadinessCheck) {
+fun Route.healthRoutes(readiness: ReadinessCheck, version: String? = null) {
     route("/health") {
         get("/live") {
-            call.respond(HealthStatus("UP"))
+            call.respond(HealthStatus("UP", version))
         }
         // Counts against the per-IP rate limit: each call queries the database, which wakes Neon.
         get("/ready") {
