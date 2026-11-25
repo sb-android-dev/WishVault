@@ -3,19 +3,19 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.androidApplication)
-    alias(libs.plugins.kotlinAndroid)
     alias(libs.plugins.kotlinCompose)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.daggerHiltAndroid)
     alias(libs.plugins.googleDevKsp)
+    alias(libs.plugins.googleServices)
 }
 
 configure<ApplicationExtension> {
-    namespace = "com.sbdev.example.mywishlist"
+    namespace = "com.sbdev.project.wishvault"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.sbdev.example.mywishlist"
+        applicationId = "com.sbdev.project.wishvault"
         minSdk = 24
         targetSdk = 37
         versionCode = 9
@@ -101,6 +101,9 @@ dependencies {
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
+
+    // Firebase (versions come from the BoM)
+    implementation(platform(libs.firebase.bom))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

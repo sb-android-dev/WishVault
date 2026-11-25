@@ -1,0 +1,18 @@
+# Keep the build context small and secret-free.
+build/
+.gradle/
+.kotlin/
+.idea/
+out/
+*.iml
+
+.env
+.env.*
+*.env
+.neon/
+service-account*.json
+*-firebase-adminsdk-*.json
+
+Dockerfile
+.dockerignore
+README.md
