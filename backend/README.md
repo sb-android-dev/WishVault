@@ -42,17 +42,17 @@ set -a; . ./.env.local; set +a; ./gradlew run
 ## Deployment (Render)
 
 `.github/workflows/backend.yml` tests every change under `backend/` and builds the Docker image.
-On `master` it also publishes `ghcr.io/sb-android-dev/wishvault-backend:<commit>` (and `:latest`),
-deploys that tag to Render through the service's deploy hook, and waits until `/health/live`
-reports the new commit. To publish from another branch without deploying, run the workflow by
-hand (Actions → Backend → Run workflow) with "publish" ticked.
+Every push also publishes `ghcr.io/sb-android-dev/wishvault-backend:<commit>` and
+`:<branch>` (e.g. `:feature-phase-3-backend`), so a branch can be tried on the host by hand. On
+`master` it also tags `:latest`, deploys the commit to Render through the service's deploy hook,
+and waits until `/health/live` reports the new commit.
 
 The image doesn't depend on Render: any container host (Fly.io, Koyeb, Cloud Run) can run it with
 the same environment variables; only the workflow's `deploy` job is host-specific.
 
 One-time setup:
 
-1. Publish an image (merge to `master`, or the manual run above). Its first publish creates a
+1. Publish an image (any push; for the first service, use the branch or `latest` tag). Its first publish creates a
    **private** GHCR package: make it public (GitHub → Packages → wishvault-backend → Package
    settings → Change visibility), or give Render a registry credential for it.
 2. Render → New → **Web Service** → Existing image `ghcr.io/sb-android-dev/wishvault-backend:latest`:
