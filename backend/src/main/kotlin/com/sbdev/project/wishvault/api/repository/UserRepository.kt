@@ -6,6 +6,7 @@ import com.sbdev.project.wishvault.api.db.query
 import org.jetbrains.exposed.v1.core.VarCharColumnType
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.time.OffsetDateTime
 
@@ -24,6 +25,9 @@ interface UserRepository {
     suspend fun provision(user: FirebaseUserPrincipal)
 
     suspend fun find(uid: String): UserProfile?
+
+    /** Deletes the user and, through cascading foreign keys, everything they own. */
+    suspend fun delete(uid: String)
 }
 
 class ExposedUserRepository(private val db: Database) : UserRepository {
@@ -52,6 +56,10 @@ class ExposedUserRepository(private val db: Database) : UserRepository {
                 ),
             )
         }
+    }
+
+    override suspend fun delete(uid: String) {
+        db.query { Users.deleteWhere { Users.id eq uid } }
     }
 
     override suspend fun find(uid: String): UserProfile? = db.query {

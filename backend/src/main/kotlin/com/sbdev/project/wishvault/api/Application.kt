@@ -8,6 +8,7 @@ import com.sbdev.project.wishvault.api.plugins.configureCallLogging
 import com.sbdev.project.wishvault.api.plugins.configureSerialization
 import com.sbdev.project.wishvault.api.plugins.configureStatusPages
 import com.sbdev.project.wishvault.api.routes.healthRoutes
+import com.sbdev.project.wishvault.api.routes.syncRoutes
 import com.sbdev.project.wishvault.api.routes.userRoutes
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
@@ -47,7 +48,8 @@ fun Application.module(vararg dependencies: Module) {
         healthRoutes(get())
         authenticate(FIREBASE_AUTH) {
             route("/api/v1") {
-                userRoutes(get())
+                userRoutes(get(), get(), get())
+                syncRoutes(get(), get())
             }
         }
     }

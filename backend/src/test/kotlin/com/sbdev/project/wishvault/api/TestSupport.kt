@@ -1,11 +1,16 @@
 package com.sbdev.project.wishvault.api
 
+import com.sbdev.project.wishvault.api.auth.AccountDeletion
 import com.sbdev.project.wishvault.api.auth.FirebaseUserPrincipal
+import com.sbdev.project.wishvault.api.auth.IdentityProvider
 import com.sbdev.project.wishvault.api.auth.InvalidTokenException
 import com.sbdev.project.wishvault.api.auth.TokenVerificationUnavailableException
 import com.sbdev.project.wishvault.api.auth.TokenVerifier
 import com.sbdev.project.wishvault.api.auth.UserProvisioner
 import com.sbdev.project.wishvault.api.config.DatabaseFactory
+import com.sbdev.project.wishvault.api.repository.DeviceRepository
+import com.sbdev.project.wishvault.api.repository.SyncRepository
+import com.sbdev.project.wishvault.api.repository.SyncValidator
 import com.sbdev.project.wishvault.api.repository.UserProfile
 import com.sbdev.project.wishvault.api.repository.UserRepository
 import com.sbdev.project.wishvault.api.routes.ReadinessCheck
@@ -59,6 +64,30 @@ class InMemoryUserRepository : UserRepository {
     }
 
     override suspend fun find(uid: String): UserProfile? = users[uid]
+
+    override suspend fun delete(uid: String) {
+        users.remove(uid)
+    }
+}
+
+/** Records deleted sign-in accounts; set [failNext] to simulate Firebase being unreachable. */
+class FakeIdentityProvider : IdentityProvider {
+    val deleted = mutableListOf<String>()
+    var failNext = false
+
+    override suspend fun deleteUser(uid: String) {
+        if (failNext) {
+            failNext = false
+            throw IllegalStateException("Firebase unreachable")
+        }
+        deleted += uid
+    }
+}
+
+/** Replaces everything that talks to Firebase. Load after [appModule] to override nothing else. */
+fun fakeFirebaseModule(identity: IdentityProvider = FakeIdentityProvider()) = module {
+    single<TokenVerifier> { FakeTokenVerifier() }
+    single<IdentityProvider> { identity }
 }
 
 /** Koin module with fakes for everything that needs a database or Firebase. */
@@ -70,6 +99,11 @@ fun fakeModule(
     single<TokenVerifier> { FakeTokenVerifier() }
     single { users }
     single { UserProvisioner(users) }
+    single { SyncRepository(TestDatabase.db) }
+    single { SyncValidator() }
+    single { DeviceRepository(TestDatabase.db) }
+    single<IdentityProvider> { FakeIdentityProvider() }
+    single { AccountDeletion(get(), get(), get()) }
 }
 
 /** A syntactically valid service-account key with a freshly generated (useless) private key. */

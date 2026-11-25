@@ -45,9 +45,27 @@ set -a; . ./.env.local; set +a; ./gradlew run
 | `GET` | `/health/live` | Process is up |
 | `GET` | `/health/ready` | Database reachable (`SELECT 1`), else `503` |
 | `GET` | `/api/v1/me` | Signed-in user's profile (creates the account on first request) |
+| `DELETE` | `/api/v1/me` | Delete the account: all data, then the Firebase sign-in account |
+| `POST` | `/api/v1/devices/token` | Register this device's FCM token `{token, deviceModel}` (moves it from any other account) |
+| `DELETE` | `/api/v1/devices/token` | Unregister it on sign-out `{token}` (body, so tokens stay out of logs) |
+| `PUT` | `/api/v1/lists/{id}`, `/categories/{id}`, `/items/{id}` | Create or update; last write wins on `updatedAt` |
+| `DELETE` | `/api/v1/lists/{id}`, `/categories/{id}`, `/items/{id}` | Soft delete (`?deletedAt=` millis, default now); deleting a list deletes its items |
+| `GET` | `/api/v1/changes?since={cursor}&limit={n}` | Everything changed after the cursor, tombstones included |
+| `GET` | `/api/v1/items/{id}/history` | Price points, oldest first |
 
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and
 `503` means the token couldn't be checked right now (don't sign the user out).
+
+### Sync rules
+
+- IDs are UUIDs the app generates; timestamps are epoch milliseconds.
+- `PUT` returns `{applied, entity}`. `applied: false` means the server already had a version at
+  least as new (a retry, or another device's newer edit); keep the returned `entity`.
+- Edit times more than a minute in the future are clamped to the server clock.
+- Items must reference one of the caller's lists (and categories); sync those first (`422` otherwise).
+- Every new `currentPrice` on an item is recorded as a price-history point.
+- `GET /changes`: start with `since=0`, then pass `nextCursor`; repeat while `hasMore` is true.
+  The cursor is a server-assigned sequence (`change_seq`), never a device clock.
 
 Errors are RFC 7807 `application/problem+json` bodies that include the request's `X-Request-Id`.
