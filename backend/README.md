@@ -39,26 +39,34 @@ set -a; . ./.env.local; set +a; ./gradlew run
 ./gradlew buildFatJar   # build/libs/wishvault-backend.jar
 ```
 
-## Deployment (Koyeb)
+## Deployment (Render)
 
 `.github/workflows/backend.yml` tests every change under `backend/` and builds the Docker image.
-On `master` it also publishes `ghcr.io/sb-android-dev/wishvault-backend:<commit>` (and `:latest`)
-and deploys that tag to Koyeb, then waits until `/health/live` reports the new commit.
+On `master` it also publishes `ghcr.io/sb-android-dev/wishvault-backend:<commit>` (and `:latest`),
+deploys that tag to Render through the service's deploy hook, and waits until `/health/live`
+reports the new commit. To publish from another branch without deploying, run the workflow by
+hand (Actions → Backend → Run workflow) with "publish" ticked.
+
+The image doesn't depend on Render: any container host (Fly.io, Koyeb, Cloud Run) can run it with
+the same environment variables; only the workflow's `deploy` job is host-specific.
 
 One-time setup:
 
-1. Merge to `master` once so the first image is published. Then make the GHCR package public
-   (GitHub → Packages → wishvault-backend → Package settings → Change visibility), or give Koyeb
-   a registry secret for it.
-2. Create a Koyeb **Web Service** from the Docker image `ghcr.io/sb-android-dev/wishvault-backend:latest`:
-   - Region: Singapore (next to Neon's `ap-southeast-1`), if your instance type allows it.
-   - Port `8080` (HTTP, route `/`); health check: HTTP `GET /health/live` on port 8080.
-     Not `/health/ready`: probing that every few seconds would keep Neon from ever suspending.
-   - Environment: `DATABASE_URL` (secret, Neon **pooled** URL), `FIREBASE_SERVICE_ACCOUNT_JSON`
-     (secret, the key JSON on one line), `FIREBASE_PROJECT_ID=my-wishlist-b049f`, `BEHIND_PROXY=true`.
-3. In the GitHub repo (Settings → Secrets and variables → Actions): secret `KOYEB_TOKEN`
-   (Koyeb → Settings → API), variables `KOYEB_SERVICE` (`<app>/<service>`) and `BACKEND_URL`
-   (`https://<app>-<org>.koyeb.app`). Until `KOYEB_SERVICE` is set, the deploy job is skipped.
+1. Publish an image (merge to `master`, or the manual run above). Its first publish creates a
+   **private** GHCR package: make it public (GitHub → Packages → wishvault-backend → Package
+   settings → Change visibility), or give Render a registry credential for it.
+2. Render → New → **Web Service** → Existing image `ghcr.io/sb-android-dev/wishvault-backend:latest`:
+   - Region: **Singapore** (next to Neon's `ap-southeast-1`); instance type: Free.
+   - Health check path: `/health/live`. Not `/health/ready`: probing that would keep Neon awake.
+   - Environment: `DATABASE_URL` (Neon **pooled** URL), `FIREBASE_SERVICE_ACCOUNT_JSON` (the key
+     JSON on one line), `FIREBASE_PROJECT_ID=my-wishlist-b049f`, `BEHIND_PROXY=true`.
+     Render sets `PORT` itself; the server listens on it.
+3. GitHub repo → Settings → Secrets and variables → Actions: secret `RENDER_DEPLOY_HOOK_URL`
+   (Render service → Settings → Deploy Hook) and variable `BACKEND_URL` (`https://<name>.onrender.com`).
+   Until `BACKEND_URL` is set, the deploy job is skipped.
+
+Free Render instances sleep after 15 minutes without traffic; the next request waits about a
+minute while the instance (and then Neon) wakes up.
 
 ## Endpoints so far
 
