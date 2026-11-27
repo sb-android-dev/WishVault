@@ -5,6 +5,17 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import com.sbdev.project.wishvault.domain.auth.AuthRepository
+import com.sbdev.project.wishvault.domain.auth.AuthUser
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -93,10 +104,19 @@ class SettingsViewModel @Inject constructor(
     private val linkResolution: LinkResolutionScheduler,
     private val priceCheck: PriceCheckScheduler,
     private val items: WishItemRepository,
+    private val auth: AuthRepository,
 ) : ViewModel() {
 
     val state: StateFlow<AppSettings> = settings.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    val account: StateFlow<AuthUser?> = auth.currentUser
+
+    /**
+     * Back to the sign-in screen, which can then sign in with any Google account. Local data is
+     * kept: until sync exists (Phase 4.2) it belongs to the device, not to an account.
+     */
+    fun signOut() = viewModelScope.launch { auth.signOut() }
 
     private val messages = Channel<SettingsMessage>(Channel.BUFFERED)
     val messageFlow: Flow<SettingsMessage> = messages.receiveAsFlow()
@@ -146,7 +166,9 @@ class SettingsViewModel @Inject constructor(
 @Composable
 fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     var themeDialog by rememberSaveable { mutableStateOf(false) }
     var currencyDialog by rememberSaveable { mutableStateOf(false) }
     var confirmRestore by rememberSaveable { mutableStateOf(false) }
@@ -189,6 +211,21 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            account?.let { user ->
+                Header(stringResource(R.string.settings_account))
+                ListItem(
+                    headlineContent = { Text(user.displayName ?: user.email ?: stringResource(R.string.account_google)) },
+                    supportingContent = user.email?.takeIf { user.displayName != null }?.let { email -> { Text(email) } },
+                    leadingContent = { AccountAvatar(user.photoUrl) },
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.action_sign_out)) },
+                    supportingContent = { Text(stringResource(R.string.settings_sign_out_desc)) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null) },
+                    modifier = Modifier.clickable { confirmSignOut = true },
+                )
+            }
+
             Header(stringResource(R.string.settings_appearance))
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_theme)) },
@@ -277,6 +314,20 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
             onDismiss = { currencyDialog = false },
         )
     }
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text(stringResource(R.string.sign_out_confirm_title)) },
+            text = { Text(stringResource(R.string.sign_out_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSignOut = false
+                    viewModel.signOut()
+                }) { Text(stringResource(R.string.action_sign_out)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
     if (confirmRestore) {
         AlertDialog(
             onDismissRequest = { confirmRestore = false },
@@ -290,6 +341,24 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
             },
             dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
+    }
+}
+
+/** The Google profile photo, or a generic account icon when there is none (or it fails to load). */
+@Composable
+private fun AccountAvatar(photoUrl: String?) {
+    var loaded by remember(photoUrl) { mutableStateOf(false) }
+    Box(Modifier.size(40.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+        if (!loaded) Icon(Icons.Outlined.AccountCircle, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (photoUrl != null) {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onState = { loaded = it is AsyncImagePainter.State.Success },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

@@ -226,4 +226,19 @@
     <string name="reminder_tomorrow">Your target date is tomorrow</string>
     <string name="reminder_on">Target date: %1$s</string>
     <string name="widget_description">Your top wishlist items and total</string>
+
+    <!-- Sign in -->
+    <string name="sign_in_title">Welcome to WishVault</string>
+    <string name="sign_in_subtitle">Keep everything you want in one place, and get an alert when prices drop. Your wishlist stays backed up and in sync across your devices.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_in_footnote">We use your Google account only to sign you in and keep your wishlist synced.</string>
+    <string name="sign_in_error_no_account">Add a Google account to this device to sign in.</string>
+    <string name="sign_in_error_network">Couldn\'t reach Google. Check your connection and try again.</string>
+    <string name="sign_in_error_generic">Sign-in didn\'t work. Please try again.</string>
+    <string name="settings_account">Account</string>
+    <string name="account_google">Google account</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="settings_sign_out_desc">Sign in again with this or another Google account</string>
+    <string name="sign_out_confirm_title">Sign out?</string>
+    <string name="sign_out_confirm_message">You can sign in again with this or another Google account. Your wishlist stays on this device.</string>
 </resources>
