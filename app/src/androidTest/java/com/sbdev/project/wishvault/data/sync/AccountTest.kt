@@ -9,6 +9,12 @@ import com.sbdev.project.wishvault.data.backup.FileBackupRepository
 import com.sbdev.project.wishvault.data.local.SeedCallback
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
 import com.sbdev.project.wishvault.data.local.clearAndSeed
+import com.sbdev.project.wishvault.data.push.DeviceRemote
+import com.sbdev.project.wishvault.data.push.PushRegistration
+import com.sbdev.project.wishvault.data.push.PushTokenSource
+import com.sbdev.project.wishvault.data.push.PushTokenStore
+import com.sbdev.project.wishvault.data.push.RegisteredToken
+import com.sbdev.project.wishvault.data.remote.ApiResult
 import com.sbdev.project.wishvault.data.remote.PricePointDto
 import com.sbdev.project.wishvault.data.repository.Clock
 import com.sbdev.project.wishvault.data.repository.RoomCategoryRepository
@@ -57,7 +63,7 @@ class AccountTest {
         val engine = SyncEngine(db, server, auth, clock) { db.clearAndSeed() }
         val items = RoomWishItemRepository(db, clock, noResolution)
         val categories = RoomCategoryRepository(db, clock)
-        val session = AccountSession(engine, auth, db)
+        val session = AccountSession(engine, auth, db, PushRegistration(NoDevices, NoTokens, NoStore, auth) { null })
 
         suspend fun add(name: String, link: String = "", price: Double = 10.0): Long {
             now += 1_000
@@ -66,6 +72,21 @@ class AccountTest {
         }
 
         suspend fun sync() = engine.sync() as SyncOutcome.Synced
+    }
+
+    private object NoDevices : DeviceRemote {
+        override suspend fun registerDeviceToken(token: String, deviceModel: String?) = ApiResult.Success(Unit)
+        override suspend fun unregisterDeviceToken(token: String) = ApiResult.Success(Unit)
+    }
+
+    private object NoTokens : PushTokenSource {
+        override suspend fun token(): String? = null
+        override suspend fun deleteToken() = Unit
+    }
+
+    private object NoStore : PushTokenStore {
+        override suspend fun get(): RegisteredToken? = null
+        override suspend fun set(value: RegisteredToken?) = Unit
     }
 
     private val phones = mutableListOf<Phone>()

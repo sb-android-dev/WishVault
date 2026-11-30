@@ -11,6 +11,7 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.sbdev.project.wishvault.data.pricecheck.PriceCheckScheduler
+import com.sbdev.project.wishvault.data.push.PushScheduler
 import com.sbdev.project.wishvault.data.sync.SyncScheduler
 import com.sbdev.project.wishvault.domain.url.LinkResolutionScheduler
 import com.sbdev.project.wishvault.reminders.Notifications
@@ -28,6 +29,7 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
     @Inject lateinit var linkResolution: LinkResolutionScheduler
     @Inject lateinit var priceCheck: PriceCheckScheduler
     @Inject lateinit var sync: SyncScheduler
+    @Inject lateinit var push: PushScheduler
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -40,6 +42,7 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
         linkResolution.schedulePending()
         priceCheck.schedulePeriodic()
         sync.start()
+        push.start()
     }
 
     /**

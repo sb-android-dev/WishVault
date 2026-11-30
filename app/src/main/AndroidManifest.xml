@@ -47,6 +47,15 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Firebase Cloud Messaging: token changes now, price-drop pushes in 4.3.2. -->
+        <service
+            android:name=".data.push.WishVaultMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".widget.WishlistWidgetReceiver"
             android:exported="true"

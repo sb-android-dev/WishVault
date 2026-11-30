@@ -1,6 +1,13 @@
 package com.sbdev.project.wishvault.di
 
 import com.sbdev.project.wishvault.BuildConfig
+import com.sbdev.project.wishvault.data.push.BuildDeviceModel
+import com.sbdev.project.wishvault.data.push.DataStorePushTokenStore
+import com.sbdev.project.wishvault.data.push.DeviceModel
+import com.sbdev.project.wishvault.data.push.DeviceRemote
+import com.sbdev.project.wishvault.data.push.FirebasePushTokens
+import com.sbdev.project.wishvault.data.push.PushTokenSource
+import com.sbdev.project.wishvault.data.push.PushTokenStore
 import com.sbdev.project.wishvault.data.remote.FirebaseAuthInterceptor
 import com.sbdev.project.wishvault.data.remote.FirebaseIdTokenSource
 import com.sbdev.project.wishvault.data.remote.IdTokenSource
@@ -57,4 +64,8 @@ abstract class NetworkBindingsModule {
     @Binds abstract fun bindIdTokenSource(impl: FirebaseIdTokenSource): IdTokenSource
     @Binds abstract fun bindSyncRemote(impl: WishVaultApi): SyncRemote
     @Binds abstract fun bindLocalDataReset(impl: AppLocalDataReset): LocalDataReset
+    @Binds abstract fun bindDeviceRemote(impl: WishVaultApi): DeviceRemote
+    @Binds abstract fun bindPushTokenSource(impl: FirebasePushTokens): PushTokenSource
+    @Binds abstract fun bindPushTokenStore(impl: DataStorePushTokenStore): PushTokenStore
+    @Binds abstract fun bindDeviceModel(impl: BuildDeviceModel): DeviceModel
 }

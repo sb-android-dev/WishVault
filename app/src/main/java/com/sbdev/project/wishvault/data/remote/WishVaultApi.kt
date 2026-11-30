@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.data.remote
 
+import com.sbdev.project.wishvault.data.push.DeviceRemote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +31,7 @@ class WishVaultApi(
     private val client: OkHttpClient,
     baseUrl: String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-) : SyncRemote {
+) : SyncRemote, DeviceRemote {
     private val apiRoot: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegments("api/v1").build()
 
     // --- Account -------------------------------------------------------------------------------
@@ -41,13 +42,13 @@ class WishVaultApi(
     suspend fun deleteAccount(): ApiResult<Unit> = send(request("me").delete().build(), null)
 
     /** Registers this device's FCM token (after sign-in and when the token changes). */
-    suspend fun registerDeviceToken(token: String, deviceModel: String?): ApiResult<Unit> {
+    override suspend fun registerDeviceToken(token: String, deviceModel: String?): ApiResult<Unit> {
         val body = json(DeviceTokenBody.serializer(), DeviceTokenBody(token, deviceModel))
         return send(request("devices", "token").post(body).build(), null)
     }
 
     /** Unregisters it (on sign-out). */
-    suspend fun unregisterDeviceToken(token: String): ApiResult<Unit> {
+    override suspend fun unregisterDeviceToken(token: String): ApiResult<Unit> {
         val body = json(DeviceTokenRemoval.serializer(), DeviceTokenRemoval(token))
         return send(request("devices", "token").delete(body).build(), null)
     }

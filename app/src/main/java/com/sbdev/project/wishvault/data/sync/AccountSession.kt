@@ -3,10 +3,12 @@ package com.sbdev.project.wishvault.data.sync
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
 import com.sbdev.project.wishvault.data.local.clearAndSeed
 import com.sbdev.project.wishvault.data.media.ImageStorage
+import com.sbdev.project.wishvault.data.push.PushRegistration
 import com.sbdev.project.wishvault.domain.auth.AuthRepository
 import com.sbdev.project.wishvault.reminders.ReminderScheduler
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,6 +29,7 @@ class AccountSession @Inject constructor(
     private val engine: SyncEngine,
     private val auth: AuthRepository,
     private val db: WishlistDatabase,
+    private val push: PushRegistration,
 ) {
     suspend fun localPhotoCount(): Int = db.itemDao.countLocalPhotos()
 
@@ -37,13 +40,19 @@ class AccountSession @Inject constructor(
     }
 
     /**
-     * Signs out, then clears local data. Not cancellable: the screen that started it goes away
-     * as soon as the user is signed out. Signing out first means no sync can upload the fresh
-     * defaults to the old account.
+     * Stops this phone's price-drop pushes for the account, signs out, then clears local data.
+     * Not cancellable: the screen that started it goes away as soon as the user is signed out.
+     * Signing out before clearing means no sync can upload the fresh defaults to the old account.
      */
     suspend fun signOut() = withContext(NonCancellable) {
+        withTimeoutOrNull(UNREGISTER_TIMEOUT_MS) { push.unregister() }
         auth.signOut()
         engine.resetLocalData()
+    }
+
+    private companion object {
+        /** Long enough for a normal call; sign-out doesn't wait for a sleeping server to wake. */
+        const val UNREGISTER_TIMEOUT_MS = 15_000L
     }
 }
 
