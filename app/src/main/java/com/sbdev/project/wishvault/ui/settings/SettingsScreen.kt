@@ -1,6 +1,14 @@
 package com.sbdev.project.wishvault.ui.settings
 
 import android.net.Uri
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.sbdev.project.wishvault.reminders.Notifications
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -279,6 +287,8 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 )
             }
 
+            NotificationsRow()
+
             Header(stringResource(R.string.settings_appearance))
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_theme)) },
@@ -387,6 +397,38 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
             dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+}
+
+/**
+ * Whether the app may post notifications (price drops, reminders). When it can't, tapping opens
+ * the system settings for the app: the app only asks itself at a few moments and stops after a
+ * denial (see NotificationPromptController).
+ */
+@Composable
+private fun NotificationsRow() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(Notifications.canPost(context)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = Notifications.canPost(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.settings_notifications)) },
+        supportingContent = {
+            Text(stringResource(if (allowed) R.string.settings_notifications_on else R.string.settings_notifications_off))
+        },
+        leadingContent = {
+            Icon(if (allowed) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff, null)
+        },
+        modifier = if (allowed) Modifier else Modifier.clickable {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            }
+            context.startActivity(intent)
+        },
+    )
 }
 
 @Composable

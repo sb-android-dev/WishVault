@@ -1,6 +1,5 @@
 package com.sbdev.project.wishvault.ui.editor
 
-import android.Manifest
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedVisibility
@@ -18,7 +17,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.flow.first
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,7 +87,6 @@ import com.sbdev.project.wishvault.R
 import com.sbdev.project.wishvault.core.Dates
 import com.sbdev.project.wishvault.core.Money
 import com.sbdev.project.wishvault.domain.model.Priority
-import com.sbdev.project.wishvault.reminders.Notifications
 import com.sbdev.project.wishvault.ui.components.CategoryIcon
 import com.sbdev.project.wishvault.ui.components.DatePickerModal
 import com.sbdev.project.wishvault.ui.components.LocalCurrency
@@ -119,7 +116,6 @@ fun ItemEditorRoot(
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         viewModel.onCameraResult(success)
     }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val context = LocalContext.current
     val windowInfo = LocalWindowInfo.current
     LaunchedEffect(state.isLoading) {
@@ -151,12 +147,8 @@ fun ItemEditorRoot(
         onFetchPreview = viewModel::fetchPreview,
         onNoteChange = viewModel::onNoteChange,
         onListChange = viewModel::onListChange,
-        onTargetDateChange = { date ->
-            viewModel.onTargetDateChange(date)
-            if (date != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Notifications.canPost(context)) {
-                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        },
+        // Notification permission is asked for after saving (see NotificationPromptController).
+        onTargetDateChange = viewModel::onTargetDateChange,
         onTargetPriceChange = viewModel::onTargetPriceChange,
         onPickPhoto = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         onTakePhoto = { camera.launch(viewModel.createCameraTarget()) },

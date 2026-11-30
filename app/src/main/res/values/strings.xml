@@ -222,6 +222,15 @@
     <!-- Reminders & widget -->
     <string name="channel_reminders">Target date reminders</string>
     <string name="channel_reminders_desc">Reminders before an item\'s target date</string>
+    <string name="notification_prompt_title">Get price-drop alerts?</string>
+    <string name="notification_prompt_first_wish">WishVault can tell you when something on your wishlist gets cheaper, even when the app is closed.</string>
+    <string name="notification_prompt_target_price">WishVault can tell you as soon as this item drops to your target price.</string>
+    <string name="notification_prompt_target_date">WishVault can remind you before this item\'s target date, and tell you when its price drops.</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_not_now">Not now</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_on">On: price drops and reminders</string>
+    <string name="settings_notifications_off">Off. Tap to turn on in system settings</string>
     <string name="channel_price_drops">Price drops</string>
     <string name="channel_price_drops_desc">When an item on your wishlist gets cheaper</string>
     <string name="notification_price_drop_title">Price drop: %1$s</string>

@@ -17,6 +17,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.activity.viewModels
 import com.sbdev.project.wishvault.core.Links
+import com.sbdev.project.wishvault.data.notifications.NotificationPromptController
+import com.sbdev.project.wishvault.data.notifications.PromptReason
+import com.sbdev.project.wishvault.ui.notifications.NotificationPromptHost
+import kotlinx.coroutines.launch
 import com.sbdev.project.wishvault.domain.auth.AuthRepository
 import com.sbdev.project.wishvault.domain.auth.AuthUser
 import com.sbdev.project.wishvault.domain.model.AppSettings
@@ -82,6 +86,11 @@ class MainActivity : ComponentActivity() {
                                 externalRequest = request,
                                 onExternalRequestHandled = viewModel::clearExternalRequest,
                             )
+                            NotificationPromptHost(
+                                reason = viewModel.notificationPrompt.collectAsStateWithLifecycle().value,
+                                onNotNow = viewModel::notificationsNotNow,
+                                onResult = viewModel::onNotificationPermissionResult,
+                            )
                         } else {
                             SignInRoot()
                         }
@@ -130,7 +139,13 @@ class MainActivity : ComponentActivity() {
 class MainViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     authRepository: AuthRepository,
+    private val prompt: NotificationPromptController,
 ) : ViewModel() {
+
+    val notificationPrompt: StateFlow<PromptReason?> = prompt.request
+
+    fun notificationsNotNow() = viewModelScope.launch { prompt.notNow() }
+    fun onNotificationPermissionResult(granted: Boolean) = viewModelScope.launch { prompt.onPermissionResult(granted) }
 
     val currentUser: StateFlow<AuthUser?> = authRepository.currentUser
 

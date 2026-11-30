@@ -11,6 +11,10 @@ import com.sbdev.project.wishvault.domain.url.LinkResolver
 import com.sbdev.project.wishvault.data.local.SeedCallback
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
 import com.sbdev.project.wishvault.data.preferences.DataStoreSettingsRepository
+import com.sbdev.project.wishvault.data.notifications.AndroidNotificationPermission
+import com.sbdev.project.wishvault.data.notifications.DataStorePromptMemoryStore
+import com.sbdev.project.wishvault.data.notifications.NotificationPermission
+import com.sbdev.project.wishvault.data.notifications.PromptMemoryStore
 import com.sbdev.project.wishvault.data.repository.Clock
 import com.sbdev.project.wishvault.data.repository.RoomCategoryRepository
 import com.sbdev.project.wishvault.data.repository.RoomWishItemRepository
@@ -71,4 +75,6 @@ abstract class RepositoryModule {
     @Binds abstract fun bindSettings(impl: DataStoreSettingsRepository): SettingsRepository
     @Binds abstract fun bindBackup(impl: FileBackupRepository): BackupRepository
     @Binds abstract fun bindLinkResolutionScheduler(impl: WorkManagerLinkResolutionScheduler): LinkResolutionScheduler
+    @Binds abstract fun bindNotificationPermission(impl: AndroidNotificationPermission): NotificationPermission
+    @Binds abstract fun bindPromptMemoryStore(impl: DataStorePromptMemoryStore): PromptMemoryStore
 }
