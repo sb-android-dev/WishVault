@@ -14,9 +14,14 @@ import androidx.room.Relation
  * after migrating an existing database.
  */
 
-@Entity(tableName = "wish_list_items", indices = [Index("list_id"), Index("product_hash")])
+@Entity(
+    tableName = "wish_list_items",
+    indices = [Index("list_id"), Index("product_hash"), Index(value = ["uuid"], unique = true)],
+)
 data class WishItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long? = null,
+    /** Stable ID shared with the server (the local [id] differs per device). */
+    @ColumnInfo(name = "uuid") val uuid: String,
     @ColumnInfo(name = "item_name") val name: String,
     @ColumnInfo(name = "item_price") val price: Double,
     @ColumnInfo(name = "item_category") val categoryId: Long,
@@ -43,22 +48,54 @@ data class WishItemEntity(
     @ColumnInfo(name = "sync_status") val syncStatus: String,
 )
 
-@Entity(tableName = "category_items")
+@Entity(tableName = "category_items", indices = [Index(value = ["uuid"], unique = true)])
 data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long? = null,
+    @ColumnInfo(name = "uuid") val uuid: String,
     @ColumnInfo(name = "item_name") val name: String,
     @ColumnInfo(name = "item_color") val color: Int,
     @ColumnInfo(name = "item_background") val background: Int,
     @ColumnInfo(name = "item_icon") val icon: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "sync_status") val syncStatus: String,
 )
 
-@Entity(tableName = "wishlists")
+@Entity(tableName = "wishlists", indices = [Index(value = ["uuid"], unique = true)])
 data class WishlistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "uuid") val uuid: String,
     val name: String,
     val emoji: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "sort_index") val sortIndex: Int,
+    @ColumnInfo(name = "sync_status") val syncStatus: String,
+)
+
+/** What a [PendingDeletionEntity] refers to; the name is stored. */
+enum class SyncEntityType { LIST, CATEGORY, ITEM }
+
+/**
+ * A local delete not yet sent to the server. Rows are deleted from their tables right away (so
+ * no query has to skip deleted rows); this remembers the server ID and when, until uploaded.
+ */
+@Entity(tableName = "pending_deletions", primaryKeys = ["entity_type", "uuid"])
+data class PendingDeletionEntity(
+    /** [SyncEntityType] name. */
+    @ColumnInfo(name = "entity_type") val entityType: String,
+    @ColumnInfo(name = "uuid") val uuid: String,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long,
+)
+
+/** Single-row sync bookkeeping (row [id] 0). */
+@Entity(tableName = "sync_state")
+data class SyncStateEntity(
+    @PrimaryKey val id: Int = 0,
+    /** `nextCursor` of the last applied `/changes` page; 0 = never pulled. */
+    @ColumnInfo(name = "change_cursor") val changeCursor: Long = 0,
+    /** Firebase UID the local data belongs to; null until first synced. */
+    @ColumnInfo(name = "account_uid") val accountUid: String? = null,
 )
 
 @Entity(

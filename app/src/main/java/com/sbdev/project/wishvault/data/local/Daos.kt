@@ -35,6 +35,9 @@ interface WishItemDao {
     @Query("SELECT * FROM wish_list_items WHERE id = :id")
     suspend fun getEntity(id: Long): WishItemEntity?
 
+    @Query("SELECT uuid FROM wish_list_items WHERE list_id = :listId")
+    suspend fun getUuidsByList(listId: Long): List<String>
+
     @Query("SELECT * FROM wish_list_items WHERE is_purchased = 0 AND target_date IS NOT NULL")
     suspend fun getPendingWithTargetDate(): List<WishItemEntity>
 
@@ -92,8 +95,8 @@ interface WishItemDao {
     @Query("SELECT id, item_link AS link, normalized_url AS normalizedUrl FROM wish_list_items WHERE item_link != ''")
     suspend fun getLinks(): List<ItemLinkRow>
 
-    @Query("UPDATE wish_list_items SET item_category = :toId, sync_status = 'PENDING' WHERE item_category = :fromId")
-    suspend fun reassignCategory(fromId: Long, toId: Long)
+    @Query("UPDATE wish_list_items SET item_category = :toId, updated_at = :now, sync_status = 'PENDING' WHERE item_category = :fromId")
+    suspend fun reassignCategory(fromId: Long, toId: Long, now: Long)
 }
 
 @Dao
@@ -128,8 +131,14 @@ interface CategoryDao {
     @Query("SELECT item_category AS category_id, COUNT(*) AS count FROM wish_list_items GROUP BY item_category")
     fun observeCounts(): Flow<List<CategoryCountRow>>
 
-    @Upsert
-    suspend fun upsert(category: CategoryEntity): Long
+    @Query("SELECT * FROM category_items WHERE id = :id")
+    suspend fun getEntity(id: Long): CategoryEntity?
+
+    @Insert
+    suspend fun insert(category: CategoryEntity): Long
+
+    @Update
+    suspend fun update(category: CategoryEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(categories: List<CategoryEntity>)
@@ -164,8 +173,14 @@ interface WishlistDao {
     @Query("SELECT COALESCE(MAX(sort_index), -1) + 1 FROM wishlists")
     suspend fun nextSortIndex(): Int
 
-    @Upsert
-    suspend fun upsert(list: WishlistEntity): Long
+    @Query("SELECT * FROM wishlists WHERE id = :id")
+    suspend fun getEntity(id: Long): WishlistEntity?
+
+    @Insert
+    suspend fun insert(list: WishlistEntity): Long
+
+    @Update
+    suspend fun update(list: WishlistEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(lists: List<WishlistEntity>)
@@ -175,4 +190,23 @@ interface WishlistDao {
 
     @Query("DELETE FROM wishlists")
     suspend fun deleteAll()
+}
+
+@Dao
+interface SyncDao {
+    /** Re-deleting the same row keeps the latest time. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addDeletions(deletions: List<PendingDeletionEntity>)
+
+    @Query("SELECT * FROM pending_deletions ORDER BY deleted_at ASC")
+    suspend fun getDeletions(): List<PendingDeletionEntity>
+
+    @Query("DELETE FROM pending_deletions WHERE entity_type = :entityType AND uuid = :uuid")
+    suspend fun removeDeletion(entityType: String, uuid: String)
+
+    @Query("SELECT * FROM sync_state WHERE id = 0")
+    suspend fun getState(): SyncStateEntity?
+
+    @Upsert
+    suspend fun setState(state: SyncStateEntity)
 }

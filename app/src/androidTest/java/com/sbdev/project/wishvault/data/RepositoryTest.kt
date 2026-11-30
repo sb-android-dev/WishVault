@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sbdev.project.wishvault.data.local.SeedCallback
+import com.sbdev.project.wishvault.data.local.SyncStateEntity
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
 import com.sbdev.project.wishvault.data.repository.RoomCategoryRepository
 import com.sbdev.project.wishvault.data.repository.RoomWishItemRepository
@@ -21,11 +22,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class RepositoryTest {
@@ -50,8 +53,8 @@ class RepositoryTest {
             .addCallback(SeedCallback)
             .build()
         items = RoomWishItemRepository(db, { now }, scheduled)
-        categories = RoomCategoryRepository(db)
-        lists = RoomWishlistRepository(db)
+        categories = RoomCategoryRepository(db) { now }
+        lists = RoomWishlistRepository(db) { now }
     }
 
     @After
@@ -300,5 +303,118 @@ class RepositoryTest {
         val summary = lists.observeLists().first().single()
         assertEquals(1, summary.pendingCount)
         assertEquals(10.0, summary.pendingTotal, 0.0)
+    }
+
+    // --- Sync bookkeeping (v8) -----------------------------------------------------------------
+
+    private suspend fun itemUuid(id: Long) = db.itemDao.getEntity(id)!!.uuid
+    private suspend fun deletions() = db.syncDao.getDeletions().map { Triple(it.entityType, it.uuid, it.deletedAt) }
+
+    @Test
+    fun seededRowsHaveDistinctServerIds() = runTest {
+        val ids = db.categoryDao.getAll().map { it.uuid } + db.wishlistDao.getAll().map { it.uuid }
+        assertEquals(ids.size, ids.toSet().size)
+        ids.forEach { UUID.fromString(it) }
+    }
+
+    @Test
+    fun itemKeepsItsServerIdAcrossEdits() = runTest {
+        val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = firstCategory()))
+        val uuid = itemUuid(id)
+        UUID.fromString(uuid)
+        items.upsert(items.getItem(id)!!.copy(price = 90.0, note = "desk"))
+        items.setPurchased(id, true)
+        assertEquals(uuid, itemUuid(id))
+        val other = items.upsert(WishItem(name = "Desk", price = 1.0, category = firstCategory()))
+        assertNotEquals(uuid, itemUuid(other))
+    }
+
+    @Test
+    fun deletingAnItemRecordsItForUpload() = runTest {
+        val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = firstCategory()))
+        val uuid = itemUuid(id)
+        now = 7_000
+        val deleted = items.delete(id)!!
+        assertEquals(listOf(Triple("ITEM", uuid, 7_000L)), deletions())
+
+        // Undo brings it back as a new, pending server record.
+        now = 8_000
+        items.restore(deleted)
+        val restored = db.itemDao.getEntity(id)!!
+        assertNotEquals(uuid, restored.uuid)
+        assertEquals("PENDING", restored.syncStatus)
+        assertEquals(8_000L, restored.updatedAt)
+    }
+
+    @Test
+    fun editingACategoryKeepsItsIdAndMarksItPending() = runTest {
+        val before = db.categoryDao.getAll().first()
+        db.categoryDao.update(before.copy(syncStatus = "SYNCED"))
+        now = 9_000
+        categories.upsert(firstCategory().copy(name = "  Renamed "))
+        val after = db.categoryDao.getEntity(before.id!!)!!
+        assertEquals(before.uuid, after.uuid)
+        assertEquals("Renamed", after.name)
+        assertEquals(before.createdAt, after.createdAt)
+        assertEquals(9_000L, after.updatedAt)
+        assertEquals("PENDING", after.syncStatus)
+
+        val newId = categories.upsert(Category(name = "Books", color = 1, iconKey = "other"))
+        val created = db.categoryDao.getEntity(newId)!!
+        assertEquals(9_000L, created.createdAt)
+        assertNotEquals(before.uuid, created.uuid)
+    }
+
+    @Test
+    fun deletingACategoryRecordsItAndTouchesMovedItems() = runTest {
+        val all = categories.observeCategories().first()
+        val from = all[0]
+        val fromUuid = db.categoryDao.getEntity(from.id)!!.uuid
+        val id = items.upsert(WishItem(name = "Lamp", price = 100.0, category = from))
+        now = 4_000
+        categories.delete(from, all[1].id)
+        assertEquals(listOf(Triple("CATEGORY", fromUuid, 4_000L)), deletions())
+        assertEquals(4_000L, db.itemDao.getEntity(id)!!.updatedAt)
+    }
+
+    @Test
+    fun editingAListKeepsItsIdAndMarksItPending() = runTest {
+        val listId = lists.upsert(Wishlist(name = "Birthday", createdAt = 500))
+        val created = db.wishlistDao.getEntity(listId)!!
+        assertEquals("PENDING", created.syncStatus)
+        assertEquals(now, created.updatedAt)
+        db.wishlistDao.update(created.copy(syncStatus = "SYNCED"))
+
+        now = 6_000
+        lists.upsert(Wishlist(id = listId, name = "Bday", createdAt = 999, sortIndex = created.sortIndex))
+        val edited = db.wishlistDao.getEntity(listId)!!
+        assertEquals(created.uuid, edited.uuid)
+        assertEquals(500L, edited.createdAt) // creation time can't be changed by an edit
+        assertEquals(6_000L, edited.updatedAt)
+        assertEquals("PENDING", edited.syncStatus)
+    }
+
+    @Test
+    fun deletingAListRecordsItAndItsItems() = runTest {
+        val listId = lists.upsert(Wishlist(name = "Birthday"))
+        val listUuid = db.wishlistDao.getEntity(listId)!!.uuid
+        val a = items.upsert(WishItem(name = "A", price = 1.0, category = firstCategory(), listId = listId))
+        val b = items.upsert(WishItem(name = "B", price = 2.0, category = firstCategory(), listId = listId))
+        items.upsert(WishItem(name = "Elsewhere", price = 3.0, category = firstCategory()))
+        val itemUuids = setOf(itemUuid(a), itemUuid(b))
+        now = 3_000
+        lists.delete(listId)
+        assertEquals(
+            (itemUuids.map { Triple("ITEM", it, 3_000L) } + Triple("LIST", listUuid, 3_000L)).toSet(),
+            deletions().toSet(),
+        )
+    }
+
+    @Test
+    fun syncStateDefaultsToNothingAndIsStored() = runTest {
+        assertNull(db.syncDao.getState())
+        db.syncDao.setState(SyncStateEntity(changeCursor = 42, accountUid = "uid-1"))
+        db.syncDao.setState(SyncStateEntity(changeCursor = 43, accountUid = "uid-1"))
+        assertEquals(SyncStateEntity(changeCursor = 43, accountUid = "uid-1"), db.syncDao.getState())
     }
 }
