@@ -113,7 +113,7 @@ class SyncWorker @AssistedInject constructor(
         val outcome = engine.sync()
         Log.i(TAG, "Sync: $outcome")
         return when (outcome) {
-            is SyncOutcome.Synced, SyncOutcome.NotSignedIn, SyncOutcome.OtherAccount -> Result.success()
+            is SyncOutcome.Synced, SyncOutcome.NotSignedIn -> Result.success()
             is SyncOutcome.Failed -> if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
         }
     }

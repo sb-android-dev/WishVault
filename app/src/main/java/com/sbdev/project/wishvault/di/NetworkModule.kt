@@ -5,6 +5,8 @@ import com.sbdev.project.wishvault.data.remote.FirebaseAuthInterceptor
 import com.sbdev.project.wishvault.data.remote.FirebaseIdTokenSource
 import com.sbdev.project.wishvault.data.remote.IdTokenSource
 import com.sbdev.project.wishvault.data.remote.SyncRemote
+import com.sbdev.project.wishvault.data.sync.AppLocalDataReset
+import com.sbdev.project.wishvault.data.sync.LocalDataReset
 import com.sbdev.project.wishvault.data.remote.TokenRefreshAuthenticator
 import com.sbdev.project.wishvault.data.remote.WishVaultApi
 import dagger.Binds
@@ -54,4 +56,5 @@ object NetworkModule {
 abstract class NetworkBindingsModule {
     @Binds abstract fun bindIdTokenSource(impl: FirebaseIdTokenSource): IdTokenSource
     @Binds abstract fun bindSyncRemote(impl: WishVaultApi): SyncRemote
+    @Binds abstract fun bindLocalDataReset(impl: AppLocalDataReset): LocalDataReset
 }

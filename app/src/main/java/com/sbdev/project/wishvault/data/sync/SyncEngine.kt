@@ -26,10 +26,12 @@ sealed interface SyncOutcome {
     /** [rejected] rows were refused by the server (e.g. invalid data); they stay pending. */
     data class Synced(val uploaded: Int, val downloaded: Int, val rejected: Int) : SyncOutcome
     data object NotSignedIn : SyncOutcome
-
-    /** The local data belongs to another account; nothing was synced (handled by sign-in, 4.2.3). */
-    data object OtherAccount : SyncOutcome
     data class Failed(val error: ApiError) : SyncOutcome
+}
+
+/** Clears the phone's data back to a fresh install (database, local photos, reminders). */
+fun interface LocalDataReset {
+    suspend fun reset()
 }
 
 /**
@@ -44,6 +46,10 @@ sealed interface SyncOutcome {
  * Conflicts are last-write-wins on `updated_at`, matching the server: a local pending change
  * newer than the server's version is kept (and uploaded next time), anything else takes the
  * server's version.
+ *
+ * Local data belongs to one account (`sync_state.account_uid`). On the first sync after sign-in
+ * the phone's rows are merged into the account ([adoptServerIds]); if another account's data is
+ * still here (an interrupted sign-out), it is cleared first.
  */
 @Singleton
 class SyncEngine @Inject constructor(
@@ -51,14 +57,30 @@ class SyncEngine @Inject constructor(
     private val remote: SyncRemote,
     private val auth: AuthRepository,
     private val clock: Clock,
+    private val localData: LocalDataReset,
 ) {
     private val mutex = Mutex()
 
+    /** uuids of items downloaded for the first time in the current sync (they get their history). */
+    private val newItems = mutableSetOf<String>()
+
+    /** Clears local data, waiting for a sync in progress to finish first. */
+    suspend fun resetLocalData() = mutex.withLock { localData.reset() }
+
     suspend fun sync(): SyncOutcome = mutex.withLock {
         val uid = auth.currentUser.value?.uid ?: return SyncOutcome.NotSignedIn
-        val state = db.syncDao.getState() ?: SyncStateEntity()
-        if (state.accountUid != null && state.accountUid != uid) return SyncOutcome.OtherAccount
-        if (state.accountUid == null) db.syncDao.setState(state.copy(accountUid = uid))
+        var state = db.syncDao.getState() ?: SyncStateEntity()
+        if (state.accountUid != null && state.accountUid != uid) {
+            Log.w(TAG, "Local data belongs to another account; clearing it")
+            localData.reset()
+            state = SyncStateEntity()
+        }
+        if (state.accountUid == null) {
+            adoptServerIds()?.let { return SyncOutcome.Failed(it) }
+            state = SyncStateEntity(changeCursor = 0, accountUid = uid)
+            db.syncDao.setState(state)
+        }
+        newItems.clear()
 
         val push = Counter()
         val failure = pushLists(push) ?: pushCategories(push) ?: pushItems(push) ?: pushDeletions(push)
@@ -79,7 +101,100 @@ class SyncEngine @Inject constructor(
             cursor = page.nextCursor
             if (!page.hasMore) break
         }
+        downloadHistoryOfNewItems()
         SyncOutcome.Synced(push.uploaded, downloaded, push.rejected)
+    }
+
+    // --- First sign-in -------------------------------------------------------------------------
+
+    /**
+     * Gives local rows that match one already in the account the account's server ID, so the
+     * first sync merges them instead of uploading duplicates (e.g. the default categories and
+     * list every phone starts with, or the same product saved on two phones before sign-in).
+     *
+     * - Lists and categories match by name; the account's version wins.
+     * - Items match by product (`product_hash`), or by name within the same list when they have
+     *   no link; the newer edit wins, as in any sync.
+     *
+     * Returns the error if the account's data couldn't be read.
+     */
+    private suspend fun adoptServerIds(): ApiError? {
+        val lists = linkedMapOf<String, WishlistDto>()
+        val categories = linkedMapOf<String, CategoryDto>()
+        val items = linkedMapOf<String, ItemDto>()
+        var cursor = 0L
+        while (true) {
+            val page = when (val result = remote.changes(cursor, PAGE_SIZE)) {
+                is ApiResult.Success -> result.value
+                is ApiResult.Failure -> return result.error
+            }
+            page.lists.forEach { lists[it.id] = it }
+            page.categories.forEach { categories[it.id] = it }
+            page.items.forEach { items[it.id] = it }
+            cursor = page.nextCursor
+            if (!page.hasMore) break
+        }
+
+        db.withTransaction {
+            val freeLists = lists.values.filter { it.deletedAt == null }.toMutableList()
+            for (local in db.wishlistDao.getPending()) {
+                if (local.uuid in lists) continue
+                val match = freeLists.firstOrNull { sameName(it.name, local.name) } ?: continue
+                freeLists.remove(match)
+                db.wishlistDao.setUuid(local.id, match.id)
+                applyList(match, force = true)
+            }
+
+            val freeCategories = categories.values.filter { it.deletedAt == null }.toMutableList()
+            for (local in db.categoryDao.getPending()) {
+                val id = local.id ?: continue
+                if (local.uuid in categories) continue
+                val match = freeCategories.firstOrNull { sameName(it.name, local.name) } ?: continue
+                freeCategories.remove(match)
+                db.categoryDao.setUuid(id, match.id)
+                applyCategory(match, force = true)
+            }
+
+            val listUuids = db.wishlistDao.getAll().associate { it.id to it.uuid }
+            val freeItems = items.values.filter { it.deletedAt == null }.toMutableList()
+            for (local in db.itemDao.getPending()) {
+                val id = local.id ?: continue
+                if (local.uuid in items) continue
+                val match = freeItems.firstOrNull { server ->
+                    if (local.productHash != null) {
+                        server.productHash == local.productHash
+                    } else {
+                        server.url == null && local.link.isBlank() &&
+                            server.listId == listUuids[local.listId] && sameName(server.name, local.name)
+                    }
+                } ?: continue
+                freeItems.remove(match)
+                db.itemDao.setUuid(id, match.id) // still pending: the upload settles which version wins
+            }
+        }
+        return null
+    }
+
+    private fun sameName(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
+
+    /** Replaces the single price point of each newly downloaded item with its server history. */
+    private suspend fun downloadHistoryOfNewItems() {
+        for (uuid in newItems) {
+            val points = when (val result = remote.itemHistory(uuid)) {
+                is ApiResult.Success -> result.value
+                is ApiResult.Failure -> {
+                    Log.w(TAG, "Couldn't download the price history of $uuid: ${result.error}")
+                    continue
+                }
+            }
+            if (points.isEmpty()) continue
+            db.withTransaction {
+                val id = db.itemDao.getByUuid(uuid)?.id ?: return@withTransaction
+                db.priceHistoryDao.deleteForItem(id)
+                db.priceHistoryDao.insertAll(points.map { PriceHistoryEntity(itemId = id, price = it.price, recordedAt = it.recordedAt) })
+            }
+        }
+        newItems.clear()
     }
 
     private class Counter(var uploaded: Int = 0, var rejected: Int = 0)
@@ -249,6 +364,7 @@ class SyncEngine @Inject constructor(
         if (local == null) {
             val id = dao.insert(entity)
             db.priceHistoryDao.insert(PriceHistoryEntity(itemId = id, price = entity.price, recordedAt = entity.updatedAt))
+            newItems += dto.id
         } else {
             dao.update(entity)
             if (local.price != entity.price) {

@@ -44,4 +44,9 @@ class ImageStorage @Inject constructor(
         val file = File(path)
         if (file.parentFile == dir) file.delete()
     }
+
+    /** Deletes every stored photo (when the phone's data is cleared at sign-out). */
+    suspend fun deleteAll() = withContext(Dispatchers.IO) {
+        dir.listFiles()?.forEach { it.delete() }
+    }
 }

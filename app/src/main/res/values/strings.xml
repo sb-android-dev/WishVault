@@ -196,7 +196,7 @@
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s</string>
     <string name="restore_confirm_title">Restore from backup?</string>
-    <string name="restore_confirm_message">Your current lists, items and categories will be replaced by the backup. Photos taken in the app aren\'t included in backups.</string>
+    <string name="restore_confirm_message">Your current lists, items and categories will be replaced by the backup, on this phone and on your other devices. Photos taken in the app aren\'t included in backups.</string>
     <string name="msg_failed">Something went wrong: %1$s</string>
     <string name="settings_debug">Developer</string>
     <string name="debug_check_prices">Check prices now</string>
@@ -240,5 +240,17 @@
     <string name="action_sign_out">Sign out</string>
     <string name="settings_sign_out_desc">Sign in again with this or another Google account</string>
     <string name="sign_out_confirm_title">Sign out?</string>
-    <string name="sign_out_confirm_message">You can sign in again with this or another Google account. Your wishlist stays on this device.</string>
+    <string name="sign_out_confirm_message">Your changes are uploaded first, then your wishlist is removed from this phone. Sign in again to get it back.</string>
+    <plurals name="sign_out_photos_warning">
+        <item quantity="one">%d item has a photo added in the app. Photos aren\'t backed up yet, so it will be removed.</item>
+        <item quantity="other">%d items have photos added in the app. Photos aren\'t backed up yet, so they will be removed.</item>
+    </plurals>
+    <string name="sign_out_uploading_title">Signing out</string>
+    <string name="sign_out_uploading_message">Uploading your changes…</string>
+    <string name="sign_out_unsynced_title">Some changes aren\'t uploaded</string>
+    <plurals name="sign_out_unsynced_message">
+        <item quantity="one">%d change couldn\'t be uploaded. You may be offline. If you sign out now, it will be lost.</item>
+        <item quantity="other">%d changes couldn\'t be uploaded. You may be offline. If you sign out now, they will be lost.</item>
+    </plurals>
+    <string name="action_sign_out_anyway">Sign out anyway</string>
 </resources>

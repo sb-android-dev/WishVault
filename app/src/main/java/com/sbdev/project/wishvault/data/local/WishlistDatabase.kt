@@ -2,6 +2,7 @@ package com.sbdev.project.wishvault.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
@@ -41,16 +42,35 @@ abstract class WishlistDatabase : RoomDatabase() {
 object SeedCallback : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         super.onCreate(db)
-        val now = System.currentTimeMillis()
-        DefaultData.categories.forEach { seed ->
-            db.execSQL(
-                "INSERT INTO category_items (uuid, item_name, item_color, item_background, item_icon, created_at, updated_at, sync_status) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')",
-                arrayOf<Any>(newSyncId(), seed.name, seed.color, seed.background, seed.icon, now, now)
-            )
-        }
-        insertDefaultWishlist(db)
+        seedDefaults(db)
     }
+}
+
+/**
+ * Removes everything, sync bookkeeping included, and puts back the default categories and list,
+ * as on a fresh install. Used when the local data no longer belongs to the signed-in account.
+ */
+suspend fun WishlistDatabase.clearAndSeed() = withTransaction {
+    priceHistoryDao.deleteAll()
+    itemDao.deleteAll()
+    categoryDao.deleteAll()
+    wishlistDao.deleteAll()
+    syncDao.clearDeletions()
+    syncDao.clearState()
+    seedDefaults(openHelper.writableDatabase)
+}
+
+/** The default categories and list (current schema). */
+internal fun seedDefaults(db: SupportSQLiteDatabase) {
+    val now = System.currentTimeMillis()
+    DefaultData.categories.forEach { seed ->
+        db.execSQL(
+            "INSERT INTO category_items (uuid, item_name, item_color, item_background, item_icon, created_at, updated_at, sync_status) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')",
+            arrayOf<Any>(newSyncId(), seed.name, seed.color, seed.background, seed.icon, now, now)
+        )
+    }
+    insertDefaultWishlist(db)
 }
 
 /** Adds the default list (local ID 1) if missing. Current schema only; migrations use their own SQL. */

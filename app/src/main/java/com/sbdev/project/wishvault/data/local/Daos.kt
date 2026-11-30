@@ -114,6 +114,16 @@ interface WishItemDao {
     @Query("UPDATE wish_list_items SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :updatedAt")
     suspend fun markSynced(id: Long, updatedAt: Long)
 
+    @Query("SELECT * FROM wish_list_items WHERE sync_status = 'PENDING' ORDER BY id")
+    suspend fun getPending(): List<WishItemEntity>
+
+    @Query("UPDATE wish_list_items SET uuid = :uuid WHERE id = :id")
+    suspend fun setUuid(id: Long, uuid: String)
+
+    /** Items whose photo is stored only on this phone (picked or taken in the app). */
+    @Query("SELECT COUNT(*) FROM wish_list_items WHERE image_url LIKE 'file:%' OR image_url LIKE 'content:%'")
+    suspend fun countLocalPhotos(): Int
+
     /** Moves items without marking them for upload (the server already has the move). */
     @Query("UPDATE wish_list_items SET item_category = :toId WHERE item_category = :fromId")
     suspend fun moveCategoryLocally(fromId: Long, toId: Long)
@@ -138,6 +148,9 @@ interface PriceHistoryDao {
 
     @Query("DELETE FROM price_history")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM price_history WHERE item_id = :itemId")
+    suspend fun deleteForItem(itemId: Long)
 }
 
 @Dao
@@ -182,6 +195,9 @@ interface CategoryDao {
 
     @Query("UPDATE category_items SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :updatedAt")
     suspend fun markSynced(id: Long, updatedAt: Long)
+
+    @Query("UPDATE category_items SET uuid = :uuid WHERE id = :id")
+    suspend fun setUuid(id: Long, uuid: String)
 }
 
 @Dao
@@ -235,6 +251,9 @@ interface WishlistDao {
 
     @Query("UPDATE wishlists SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :updatedAt")
     suspend fun markSynced(id: Long, updatedAt: Long)
+
+    @Query("UPDATE wishlists SET uuid = :uuid WHERE id = :id")
+    suspend fun setUuid(id: Long, uuid: String)
 }
 
 @Dao
@@ -273,4 +292,21 @@ interface SyncDao {
 
     @Upsert
     suspend fun setState(state: SyncStateEntity)
+
+    /** Local changes not yet uploaded: pending rows plus pending deletions. */
+    @Query(
+        """
+        SELECT (SELECT COUNT(*) FROM wish_list_items WHERE sync_status = 'PENDING')
+             + (SELECT COUNT(*) FROM category_items WHERE sync_status = 'PENDING')
+             + (SELECT COUNT(*) FROM wishlists WHERE sync_status = 'PENDING')
+             + (SELECT COUNT(*) FROM pending_deletions)
+        """
+    )
+    suspend fun countPending(): Int
+
+    @Query("DELETE FROM pending_deletions")
+    suspend fun clearDeletions()
+
+    @Query("DELETE FROM sync_state")
+    suspend fun clearState()
 }

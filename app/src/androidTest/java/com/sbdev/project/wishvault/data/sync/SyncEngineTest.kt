@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sbdev.project.wishvault.data.local.SeedCallback
 import com.sbdev.project.wishvault.data.local.SyncStateEntity
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
+import com.sbdev.project.wishvault.data.local.clearAndSeed
 import com.sbdev.project.wishvault.data.remote.ApiError
 import com.sbdev.project.wishvault.data.repository.RoomCategoryRepository
 import com.sbdev.project.wishvault.data.repository.RoomWishItemRepository
@@ -59,7 +60,7 @@ class SyncEngineTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, WishlistDatabase::class.java).addCallback(SeedCallback).build()
-        engine = SyncEngine(db, server, auth, clock)
+        engine = SyncEngine(db, server, auth, clock) { db.clearAndSeed() }
         items = RoomWishItemRepository(db, clock, noResolution)
         categories = RoomCategoryRepository(db, clock)
         lists = RoomWishlistRepository(db, clock)
@@ -306,7 +307,7 @@ class SyncEngineTest {
 
         assertTrue(outcome is SyncOutcome.Failed && outcome.error is ApiError.Network)
         assertEquals("PENDING", db.itemDao.getEntity(id)!!.syncStatus)
-        assertEquals(0L, db.syncDao.getState()!!.changeCursor)
+        assertNull(db.syncDao.getState()) // not tied to the account until its data could be read
 
         server.failWith = null
         synced()
@@ -314,16 +315,25 @@ class SyncEngineTest {
     }
 
     @Test
-    fun doesNothingWhenSignedOutOrSignedInToAnotherAccount() = runTest {
+    fun doesNothingWhenSignedOut() = runTest {
         addItem("Lamp")
         auth.currentUser.value = null
         assertEquals(SyncOutcome.NotSignedIn, engine.sync())
-
-        db.syncDao.setState(SyncStateEntity(changeCursor = 0, accountUid = "someone-else"))
-        auth.currentUser.value = AuthUser("uid-1", null, null, null)
-        assertEquals(SyncOutcome.OtherAccount, engine.sync())
-
         assertTrue(server.calls.isEmpty())
+    }
+
+    @Test
+    fun anotherAccountsLeftoverDataIsClearedBeforeSyncing() = runTest {
+        val id = addItem("Someone else's lamp")
+        db.syncDao.setState(SyncStateEntity(changeCursor = 99, accountUid = "someone-else"))
+
+        synced()
+
+        assertNull(db.itemDao.getEntity(id))
+        assertTrue(server.items.isEmpty())
+        assertEquals("uid-1", db.syncDao.getState()!!.accountUid)
+        // Fresh defaults were uploaded to this account.
+        assertEquals(db.categoryDao.getAll().size, server.categories.size)
     }
 
     @Test

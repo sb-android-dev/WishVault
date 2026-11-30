@@ -1,0 +1,61 @@
+package com.sbdev.project.wishvault.data.sync
+
+import com.sbdev.project.wishvault.data.local.WishlistDatabase
+import com.sbdev.project.wishvault.data.local.clearAndSeed
+import com.sbdev.project.wishvault.data.media.ImageStorage
+import com.sbdev.project.wishvault.domain.auth.AuthRepository
+import com.sbdev.project.wishvault.reminders.ReminderScheduler
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** What signing out would lose. */
+data class SignOutCheck(
+    /** Local changes that couldn't be uploaded (offline, or refused by the server). */
+    val unsyncedChanges: Int,
+    /** Items with a photo picked or taken in the app; those photos aren't backed up yet (4.2.4). */
+    val localPhotos: Int,
+)
+
+/**
+ * Sign-out for per-account data: upload what's pending, then sign out and clear this phone's
+ * copy, so the next account (or the same one) starts from its own server data.
+ */
+@Singleton
+class AccountSession @Inject constructor(
+    private val engine: SyncEngine,
+    private val auth: AuthRepository,
+    private val db: WishlistDatabase,
+) {
+    suspend fun localPhotoCount(): Int = db.itemDao.countLocalPhotos()
+
+    /** Uploads pending changes and reports what would still be lost. */
+    suspend fun prepareSignOut(): SignOutCheck {
+        engine.sync()
+        return SignOutCheck(unsyncedChanges = db.syncDao.countPending(), localPhotos = localPhotoCount())
+    }
+
+    /**
+     * Signs out, then clears local data. Not cancellable: the screen that started it goes away
+     * as soon as the user is signed out. Signing out first means no sync can upload the fresh
+     * defaults to the old account.
+     */
+    suspend fun signOut() = withContext(NonCancellable) {
+        auth.signOut()
+        engine.resetLocalData()
+    }
+}
+
+/** [LocalDataReset] for the app: database, stored photos and scheduled reminders. */
+class AppLocalDataReset @Inject constructor(
+    private val db: WishlistDatabase,
+    private val images: ImageStorage,
+    private val reminders: ReminderScheduler,
+) : LocalDataReset {
+    override suspend fun reset() {
+        db.clearAndSeed()
+        images.deleteAll()
+        reminders.resyncAll()
+    }
+}

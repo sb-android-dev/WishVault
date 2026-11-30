@@ -7,6 +7,7 @@ import com.sbdev.project.wishvault.data.remote.CategoryDto
 import com.sbdev.project.wishvault.data.remote.ChangesResponse
 import com.sbdev.project.wishvault.data.remote.ItemBody
 import com.sbdev.project.wishvault.data.remote.ItemDto
+import com.sbdev.project.wishvault.data.remote.PricePointDto
 import com.sbdev.project.wishvault.data.remote.SyncRemote
 import com.sbdev.project.wishvault.data.remote.UpsertResult
 import com.sbdev.project.wishvault.data.remote.WishlistBody
@@ -23,6 +24,9 @@ class FakeSyncServer : SyncRemote {
     val categories = linkedMapOf<String, CategoryDto>()
     val items = linkedMapOf<String, ItemDto>()
     val calls = mutableListOf<String>()
+
+    /** Price points per item, as `/items/{id}/history` returns them. */
+    val history = mutableMapOf<String, List<PricePointDto>>()
     private var seq = 0L
 
     /** Fails every call with this error while set. */
@@ -155,6 +159,11 @@ class FakeSyncServer : SyncRemote {
                 hasMore = all.size > max,
             )
         )
+    }
+
+    override suspend fun itemHistory(id: String, limit: Int?): ApiResult<List<PricePointDto>> = call("GET history $id") {
+        if (id !in items) ApiResult.Failure(ApiError.NotFound("No such item", null))
+        else ApiResult.Success(history[id].orEmpty())
     }
 
     companion object {

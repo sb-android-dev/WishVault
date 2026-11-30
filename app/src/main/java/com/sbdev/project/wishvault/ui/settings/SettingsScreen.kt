@@ -31,6 +31,12 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.CircularProgressIndicator
+import com.sbdev.project.wishvault.data.sync.AccountSession
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,6 +102,20 @@ sealed interface SettingsMessage {
     data object NothingToSimulate : SettingsMessage
 }
 
+/** Where the user is in signing out. */
+sealed interface SignOutStep {
+    data object Idle : SignOutStep
+
+    /** Asking to confirm; [localPhotos] items have photos that aren't backed up yet. */
+    data class Confirm(val localPhotos: Int) : SignOutStep
+
+    /** Uploading pending changes before signing out. */
+    data object Uploading : SignOutStep
+
+    /** Some changes couldn't be uploaded; signing out anyway loses them. */
+    data class Unsynced(val changes: Int) : SignOutStep
+}
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
@@ -105,6 +125,7 @@ class SettingsViewModel @Inject constructor(
     private val priceCheck: PriceCheckScheduler,
     private val items: WishItemRepository,
     private val auth: AuthRepository,
+    private val session: AccountSession,
 ) : ViewModel() {
 
     val state: StateFlow<AppSettings> = settings.settings
@@ -112,11 +133,43 @@ class SettingsViewModel @Inject constructor(
 
     val account: StateFlow<AuthUser?> = auth.currentUser
 
+    private val _signOutStep = MutableStateFlow<SignOutStep>(SignOutStep.Idle)
+    val signOutStep: StateFlow<SignOutStep> = _signOutStep
+    private var signOutJob: Job? = null
+
+    fun requestSignOut() {
+        signOutJob?.cancel()
+        signOutJob = viewModelScope.launch { _signOutStep.value = SignOutStep.Confirm(session.localPhotoCount()) }
+    }
+
     /**
-     * Back to the sign-in screen, which can then sign in with any Google account. Local data is
-     * kept: until sync exists (Phase 4.2) it belongs to the device, not to an account.
+     * Uploads pending changes, then signs out and clears this phone's copy of the data (it's in
+     * the account). If something couldn't be uploaded, asks first.
      */
-    fun signOut() = viewModelScope.launch { auth.signOut() }
+    fun confirmSignOut() {
+        signOutJob?.cancel()
+        signOutJob = viewModelScope.launch {
+            _signOutStep.value = SignOutStep.Uploading
+            val check = session.prepareSignOut()
+            if (check.unsyncedChanges == 0) finishSignOut() else _signOutStep.value = SignOutStep.Unsynced(check.unsyncedChanges)
+        }
+    }
+
+    fun signOutAnyway() {
+        signOutJob?.cancel()
+        signOutJob = viewModelScope.launch { finishSignOut() }
+    }
+
+    fun cancelSignOut() {
+        signOutJob?.cancel()
+        _signOutStep.value = SignOutStep.Idle
+    }
+
+    /** The app shows the sign-in screen as soon as the user is signed out. */
+    private suspend fun finishSignOut() {
+        session.signOut()
+        _signOutStep.value = SignOutStep.Idle
+    }
 
     private val messages = Channel<SettingsMessage>(Channel.BUFFERED)
     val messageFlow: Flow<SettingsMessage> = messages.receiveAsFlow()
@@ -168,7 +221,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var confirmSignOut by rememberSaveable { mutableStateOf(false) }
+    val signOutStep by viewModel.signOutStep.collectAsStateWithLifecycle()
     var themeDialog by rememberSaveable { mutableStateOf(false) }
     var currencyDialog by rememberSaveable { mutableStateOf(false) }
     var confirmRestore by rememberSaveable { mutableStateOf(false) }
@@ -222,7 +275,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                     headlineContent = { Text(stringResource(R.string.action_sign_out)) },
                     supportingContent = { Text(stringResource(R.string.settings_sign_out_desc)) },
                     leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null) },
-                    modifier = Modifier.clickable { confirmSignOut = true },
+                    modifier = Modifier.clickable { viewModel.requestSignOut() },
                 )
             }
 
@@ -314,20 +367,12 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
             onDismiss = { currencyDialog = false },
         )
     }
-    if (confirmSignOut) {
-        AlertDialog(
-            onDismissRequest = { confirmSignOut = false },
-            title = { Text(stringResource(R.string.sign_out_confirm_title)) },
-            text = { Text(stringResource(R.string.sign_out_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmSignOut = false
-                    viewModel.signOut()
-                }) { Text(stringResource(R.string.action_sign_out)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
-    }
+    SignOutDialogs(
+        step = signOutStep,
+        onConfirm = viewModel::confirmSignOut,
+        onSignOutAnyway = viewModel::signOutAnyway,
+        onCancel = viewModel::cancelSignOut,
+    )
     if (confirmRestore) {
         AlertDialog(
             onDismissRequest = { confirmRestore = false },
@@ -340,6 +385,59 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 }) { Text(stringResource(R.string.action_choose_file)) }
             },
             dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun SignOutDialogs(
+    step: SignOutStep,
+    onConfirm: () -> Unit,
+    onSignOutAnyway: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val cancel = @Composable { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } }
+    when (step) {
+        SignOutStep.Idle -> Unit
+        is SignOutStep.Confirm -> AlertDialog(
+            onDismissRequest = onCancel,
+            title = { Text(stringResource(R.string.sign_out_confirm_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.sign_out_confirm_message))
+                    if (step.localPhotos > 0) {
+                        Text(
+                            pluralStringResource(R.plurals.sign_out_photos_warning, step.localPhotos, step.localPhotos),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.action_sign_out)) } },
+            dismissButton = cancel,
+        )
+        SignOutStep.Uploading -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.sign_out_uploading_title)) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                    Text(stringResource(R.string.sign_out_uploading_message))
+                }
+            },
+            confirmButton = {},
+            dismissButton = cancel,
+        )
+        is SignOutStep.Unsynced -> AlertDialog(
+            onDismissRequest = onCancel,
+            title = { Text(stringResource(R.string.sign_out_unsynced_title)) },
+            text = { Text(pluralStringResource(R.plurals.sign_out_unsynced_message, step.changes, step.changes)) },
+            confirmButton = {
+                TextButton(onClick = onSignOutAnyway) {
+                    Text(stringResource(R.string.action_sign_out_anyway), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = cancel,
         )
     }
 }

@@ -9,4 +9,5 @@ interface SyncRemote {
     suspend fun deleteCategory(id: String, deletedAt: Long): ApiResult<Unit>
     suspend fun deleteItem(id: String, deletedAt: Long): ApiResult<Unit>
     suspend fun changes(since: Long, limit: Int? = null): ApiResult<ChangesResponse>
+    suspend fun itemHistory(id: String, limit: Int? = null): ApiResult<List<PricePointDto>>
 }

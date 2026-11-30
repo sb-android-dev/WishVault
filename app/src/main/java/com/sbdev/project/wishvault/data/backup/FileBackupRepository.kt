@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.sbdev.project.wishvault.data.local.CategoryEntity
+import com.sbdev.project.wishvault.data.local.PendingDeletionEntity
 import com.sbdev.project.wishvault.data.local.PriceHistoryEntity
+import com.sbdev.project.wishvault.data.local.SyncEntityType
 import com.sbdev.project.wishvault.data.local.WishItemEntity
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
 import com.sbdev.project.wishvault.data.local.WishlistEntity
@@ -168,6 +170,13 @@ class FileBackupRepository @Inject constructor(
 
         val now = System.currentTimeMillis()
         db.withTransaction {
+            // A restore replaces the account's data everywhere: the rows being replaced are
+            // deleted on the server too (their replacements are uploaded as new rows).
+            db.syncDao.addDeletions(
+                db.wishlistDao.getAll().map { PendingDeletionEntity(SyncEntityType.LIST.name, it.uuid, now) } +
+                    db.categoryDao.getAll().map { PendingDeletionEntity(SyncEntityType.CATEGORY.name, it.uuid, now) } +
+                    db.itemDao.getAll().map { PendingDeletionEntity(SyncEntityType.ITEM.name, it.item.uuid, now) }
+            )
             db.priceHistoryDao.deleteAll()
             db.itemDao.deleteAll()
             db.categoryDao.deleteAll()

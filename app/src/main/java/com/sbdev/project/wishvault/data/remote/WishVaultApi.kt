@@ -86,7 +86,7 @@ class WishVaultApi(
     }
 
     /** An item's price points, oldest first. */
-    suspend fun itemHistory(id: String, limit: Int? = null): ApiResult<List<PricePointDto>> {
+    override suspend fun itemHistory(id: String, limit: Int?): ApiResult<List<PricePointDto>> {
         val url = url("items", id, "history").newBuilder()
             .apply { if (limit != null) addQueryParameter("limit", limit.toString()) }
             .build()
