@@ -123,6 +123,13 @@ data class WishItemWithCategory(
     val category: CategoryEntity?,
 )
 
+/** A pending item with the server IDs of its list and category (null if those rows are gone). */
+data class PendingItemRow(
+    @Embedded val item: WishItemEntity,
+    @ColumnInfo(name = "list_uuid") val listUuid: String?,
+    @ColumnInfo(name = "category_uuid") val categoryUuid: String?,
+)
+
 data class WishlistSummaryRow(
     @Embedded val list: WishlistEntity,
     @ColumnInfo(name = "pending_count") val pendingCount: Int,

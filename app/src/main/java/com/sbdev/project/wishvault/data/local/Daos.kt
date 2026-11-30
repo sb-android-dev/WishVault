@@ -97,6 +97,26 @@ interface WishItemDao {
 
     @Query("UPDATE wish_list_items SET item_category = :toId, updated_at = :now, sync_status = 'PENDING' WHERE item_category = :fromId")
     suspend fun reassignCategory(fromId: Long, toId: Long, now: Long)
+
+    // --- Sync ---
+
+    @Query(
+        "SELECT i.*, l.uuid AS list_uuid, c.uuid AS category_uuid FROM wish_list_items i " +
+            "LEFT JOIN wishlists l ON l.id = i.list_id LEFT JOIN category_items c ON c.id = i.item_category " +
+            "WHERE i.sync_status = 'PENDING' ORDER BY i.id"
+    )
+    suspend fun getPendingForUpload(): List<PendingItemRow>
+
+    @Query("SELECT * FROM wish_list_items WHERE uuid = :uuid")
+    suspend fun getByUuid(uuid: String): WishItemEntity?
+
+    /** Marks an uploaded item synced unless it was edited after [updatedAt] was read. */
+    @Query("UPDATE wish_list_items SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :updatedAt")
+    suspend fun markSynced(id: Long, updatedAt: Long)
+
+    /** Moves items without marking them for upload (the server already has the move). */
+    @Query("UPDATE wish_list_items SET item_category = :toId WHERE item_category = :fromId")
+    suspend fun moveCategoryLocally(fromId: Long, toId: Long)
 }
 
 @Dao
@@ -148,6 +168,20 @@ interface CategoryDao {
 
     @Query("DELETE FROM category_items")
     suspend fun deleteAll()
+
+    // --- Sync ---
+
+    @Query("SELECT * FROM category_items WHERE sync_status = 'PENDING' ORDER BY id")
+    suspend fun getPending(): List<CategoryEntity>
+
+    @Query("SELECT * FROM category_items WHERE uuid = :uuid")
+    suspend fun getByUuid(uuid: String): CategoryEntity?
+
+    @Query("SELECT id FROM category_items WHERE id != :excludeId ORDER BY id LIMIT 1")
+    suspend fun firstIdOtherThan(excludeId: Long): Long?
+
+    @Query("UPDATE category_items SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :updatedAt")
+    suspend fun markSynced(id: Long, updatedAt: Long)
 }
 
 @Dao
@@ -190,6 +224,17 @@ interface WishlistDao {
 
     @Query("DELETE FROM wishlists")
     suspend fun deleteAll()
+
+    // --- Sync ---
+
+    @Query("SELECT * FROM wishlists WHERE sync_status = 'PENDING' ORDER BY id")
+    suspend fun getPending(): List<WishlistEntity>
+
+    @Query("SELECT * FROM wishlists WHERE uuid = :uuid")
+    suspend fun getByUuid(uuid: String): WishlistEntity?
+
+    @Query("UPDATE wishlists SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :updatedAt")
+    suspend fun markSynced(id: Long, updatedAt: Long)
 }
 
 @Dao
@@ -201,8 +246,27 @@ interface SyncDao {
     @Query("SELECT * FROM pending_deletions ORDER BY deleted_at ASC")
     suspend fun getDeletions(): List<PendingDeletionEntity>
 
+    @Query("SELECT * FROM pending_deletions WHERE entity_type = :entityType AND uuid = :uuid")
+    suspend fun getDeletion(entityType: String, uuid: String): PendingDeletionEntity?
+
     @Query("DELETE FROM pending_deletions WHERE entity_type = :entityType AND uuid = :uuid")
     suspend fun removeDeletion(entityType: String, uuid: String)
+
+    /**
+     * Time of the newest change waiting for upload, or null when there is none. Grows with every
+     * local edit (which sets `updated_at`), so a rise means "something new to upload".
+     */
+    @Query(
+        """
+        SELECT MAX(t) FROM (
+            SELECT MAX(updated_at) AS t FROM wish_list_items WHERE sync_status = 'PENDING'
+            UNION ALL SELECT MAX(updated_at) FROM category_items WHERE sync_status = 'PENDING'
+            UNION ALL SELECT MAX(updated_at) FROM wishlists WHERE sync_status = 'PENDING'
+            UNION ALL SELECT MAX(deleted_at) FROM pending_deletions
+        )
+        """
+    )
+    fun observeLatestPendingChange(): Flow<Long?>
 
     @Query("SELECT * FROM sync_state WHERE id = 0")
     suspend fun getState(): SyncStateEntity?

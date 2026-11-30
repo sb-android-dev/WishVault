@@ -30,7 +30,7 @@ class WishVaultApi(
     private val client: OkHttpClient,
     baseUrl: String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-) {
+) : SyncRemote {
     private val apiRoot: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegments("api/v1").build()
 
     // --- Account -------------------------------------------------------------------------------
@@ -54,30 +54,30 @@ class WishVaultApi(
 
     // --- Sync ----------------------------------------------------------------------------------
 
-    suspend fun putList(id: String, body: WishlistBody): ApiResult<UpsertResult<WishlistDto>> = send(
+    override suspend fun putList(id: String, body: WishlistBody): ApiResult<UpsertResult<WishlistDto>> = send(
         request("lists", id).put(json(WishlistBody.serializer(), body)).build(),
         UpsertResult.serializer(WishlistDto.serializer()),
     )
 
-    suspend fun putCategory(id: String, body: CategoryBody): ApiResult<UpsertResult<CategoryDto>> = send(
+    override suspend fun putCategory(id: String, body: CategoryBody): ApiResult<UpsertResult<CategoryDto>> = send(
         request("categories", id).put(json(CategoryBody.serializer(), body)).build(),
         UpsertResult.serializer(CategoryDto.serializer()),
     )
 
-    suspend fun putItem(id: String, body: ItemBody): ApiResult<UpsertResult<ItemDto>> = send(
+    override suspend fun putItem(id: String, body: ItemBody): ApiResult<UpsertResult<ItemDto>> = send(
         request("items", id).put(json(ItemBody.serializer(), body)).build(),
         UpsertResult.serializer(ItemDto.serializer()),
     )
 
     /** Soft-deletes (tombstones) a list as of [deletedAt]. Idempotent. */
-    suspend fun deleteList(id: String, deletedAt: Long): ApiResult<Unit> = tombstone("lists", id, deletedAt)
+    override suspend fun deleteList(id: String, deletedAt: Long): ApiResult<Unit> = tombstone("lists", id, deletedAt)
 
-    suspend fun deleteCategory(id: String, deletedAt: Long): ApiResult<Unit> = tombstone("categories", id, deletedAt)
+    override suspend fun deleteCategory(id: String, deletedAt: Long): ApiResult<Unit> = tombstone("categories", id, deletedAt)
 
-    suspend fun deleteItem(id: String, deletedAt: Long): ApiResult<Unit> = tombstone("items", id, deletedAt)
+    override suspend fun deleteItem(id: String, deletedAt: Long): ApiResult<Unit> = tombstone("items", id, deletedAt)
 
     /** Everything changed after [since] (0 = from the start), tombstones included. */
-    suspend fun changes(since: Long, limit: Int? = null): ApiResult<ChangesResponse> {
+    override suspend fun changes(since: Long, limit: Int?): ApiResult<ChangesResponse> {
         val url = url("changes").newBuilder()
             .addQueryParameter("since", since.toString())
             .apply { if (limit != null) addQueryParameter("limit", limit.toString()) }
