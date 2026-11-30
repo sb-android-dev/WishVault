@@ -196,7 +196,7 @@
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s</string>
     <string name="restore_confirm_title">Restore from backup?</string>
-    <string name="restore_confirm_message">Your current lists, items and categories will be replaced by the backup. Photos taken in the app aren\'t included in backups.</string>
+    <string name="restore_confirm_message">Your current lists, items and categories will be replaced by the backup, on this phone and on your other devices. Photos taken in the app aren\'t included in backups.</string>
     <string name="msg_failed">Something went wrong: %1$s</string>
     <string name="settings_debug">Developer</string>
     <string name="debug_check_prices">Check prices now</string>
@@ -222,8 +222,48 @@
     <!-- Reminders & widget -->
     <string name="channel_reminders">Target date reminders</string>
     <string name="channel_reminders_desc">Reminders before an item\'s target date</string>
+    <string name="notification_prompt_title">Get price-drop alerts?</string>
+    <string name="notification_prompt_first_wish">WishVault can tell you when something on your wishlist gets cheaper, even when the app is closed.</string>
+    <string name="notification_prompt_target_price">WishVault can tell you as soon as this item drops to your target price.</string>
+    <string name="notification_prompt_target_date">WishVault can remind you before this item\'s target date, and tell you when its price drops.</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_not_now">Not now</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_on">On: price drops and reminders</string>
+    <string name="settings_notifications_off">Off. Tap to turn on in system settings</string>
+    <string name="channel_price_drops">Price drops</string>
+    <string name="channel_price_drops_desc">When an item on your wishlist gets cheaper</string>
+    <string name="notification_price_drop_title">Price drop: %1$s</string>
+    <string name="notification_price_drop_text">%1$s → %2$s · %3$d%% off</string>
     <string name="reminder_today">Your target date is today</string>
     <string name="reminder_tomorrow">Your target date is tomorrow</string>
     <string name="reminder_on">Target date: %1$s</string>
     <string name="widget_description">Your top wishlist items and total</string>
+
+    <!-- Sign in -->
+    <string name="sign_in_title">Welcome to WishVault</string>
+    <string name="sign_in_subtitle">Keep everything you want in one place, and get an alert when prices drop. Your wishlist stays backed up and in sync across your devices.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_in_footnote">We use your Google account only to sign you in and keep your wishlist synced.</string>
+    <string name="sign_in_error_no_account">Add a Google account to this device to sign in.</string>
+    <string name="sign_in_error_network">Couldn\'t reach Google. Check your connection and try again.</string>
+    <string name="sign_in_error_generic">Sign-in didn\'t work. Please try again.</string>
+    <string name="settings_account">Account</string>
+    <string name="account_google">Google account</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="settings_sign_out_desc">Sign in again with this or another Google account</string>
+    <string name="sign_out_confirm_title">Sign out?</string>
+    <string name="sign_out_confirm_message">Your changes are uploaded first, then your wishlist is removed from this phone. Sign in again to get it back.</string>
+    <plurals name="sign_out_photos_warning">
+        <item quantity="one">%d item has a photo added in the app. Photos aren\'t backed up yet, so it will be removed.</item>
+        <item quantity="other">%d items have photos added in the app. Photos aren\'t backed up yet, so they will be removed.</item>
+    </plurals>
+    <string name="sign_out_uploading_title">Signing out</string>
+    <string name="sign_out_uploading_message">Uploading your changes…</string>
+    <string name="sign_out_unsynced_title">Some changes aren\'t uploaded</string>
+    <plurals name="sign_out_unsynced_message">
+        <item quantity="one">%d change couldn\'t be uploaded. You may be offline. If you sign out now, it will be lost.</item>
+        <item quantity="other">%d changes couldn\'t be uploaded. You may be offline. If you sign out now, they will be lost.</item>
+    </plurals>
+    <string name="action_sign_out_anyway">Sign out anyway</string>
 </resources>

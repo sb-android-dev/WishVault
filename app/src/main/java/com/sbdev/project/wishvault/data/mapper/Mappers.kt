@@ -25,12 +25,17 @@ fun CategoryEntity.toDomain() = Category(
     iconKey = icon,
 )
 
-fun Category.toEntity() = CategoryEntity(
+/** A locally edited category: always [SyncStatus.PENDING]. */
+fun Category.toEntity(uuid: String, createdAt: Long, updatedAt: Long) = CategoryEntity(
     id = id.takeIf { it > 0 },
+    uuid = uuid,
     name = name,
     color = color,
     background = ColorUtils.surfaceFor(color),
     icon = iconKey,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    syncStatus = SyncStatus.PENDING.name,
 )
 
 fun WishItemWithCategory.toDomain() = WishItem(
@@ -60,8 +65,10 @@ fun WishItemWithCategory.toDomain() = WishItem(
     syncStatus = SyncStatus.fromName(item.syncStatus),
 )
 
-fun WishItem.toEntity() = WishItemEntity(
+/** [uuid] is the item's server ID: the existing one when updating, a new one when inserting. */
+fun WishItem.toEntity(uuid: String) = WishItemEntity(
     id = id.takeIf { it > 0 },
+    uuid = uuid,
     name = name,
     price = price,
     categoryId = category.id,
@@ -89,7 +96,17 @@ fun WishItem.toEntity() = WishItemEntity(
 
 fun WishlistEntity.toDomain() = Wishlist(id, name, emoji, createdAt, sortIndex)
 
-fun Wishlist.toEntity() = WishlistEntity(id, name, emoji, createdAt, sortIndex)
+/** A locally edited list: always [SyncStatus.PENDING]. */
+fun Wishlist.toEntity(uuid: String, updatedAt: Long) = WishlistEntity(
+    id = id,
+    uuid = uuid,
+    name = name,
+    emoji = emoji,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    sortIndex = sortIndex,
+    syncStatus = SyncStatus.PENDING.name,
+)
 
 fun WishlistSummaryRow.toDomain() = WishlistSummary(list.toDomain(), pendingCount, pendingTotal)
 

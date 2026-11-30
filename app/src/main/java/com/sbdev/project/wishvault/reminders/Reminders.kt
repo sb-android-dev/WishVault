@@ -122,14 +122,31 @@ class ReminderWorker @AssistedInject constructor(
 object Notifications {
     const val CHANNEL_REMINDERS = "reminders"
 
+    const val CHANNEL_PRICE_DROPS = "price_drops"
+
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val channel = NotificationChannel(
+        val reminders = NotificationChannel(
             CHANNEL_REMINDERS,
             context.getString(R.string.channel_reminders),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply { description = context.getString(R.string.channel_reminders_desc) }
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val priceDrops = NotificationChannel(
+            CHANNEL_PRICE_DROPS,
+            context.getString(R.string.channel_price_drops),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply { description = context.getString(R.string.channel_price_drops_desc) }
+        context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(reminders, priceDrops))
+    }
+
+    /** Opens the item's detail screen. */
+    fun openItemIntent(context: Context, itemId: Long, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_OPEN_ITEM
+            putExtra(MainActivity.EXTRA_ITEM_ID, itemId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     fun canPost(context: Context): Boolean =
@@ -138,15 +155,7 @@ object Notifications {
 
     fun showReminder(context: Context, itemId: Long, title: String, text: String) {
         if (!canPost(context)) return
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = MainActivity.ACTION_OPEN_ITEM
-            putExtra(MainActivity.EXTRA_ITEM_ID, itemId)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pending = PendingIntent.getActivity(
-            context, itemId.toInt(), intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val pending = openItemIntent(context, itemId, itemId.toInt())
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)

@@ -10,6 +10,9 @@ plugins {
     alias(libs.plugins.googleServices)
 }
 
+/** The live backend (Render). */
+val PRODUCTION_API_BASE_URL = "https://wishvault-api.onrender.com/"
+
 configure<ApplicationExtension> {
     namespace = "com.sbdev.project.wishvault"
     compileSdk = 37
@@ -26,7 +29,14 @@ configure<ApplicationExtension> {
     }
 
     buildTypes {
+        debug {
+            // Point a debug build at another server with -PwishvaultApiBaseUrl=https://… (or in
+            // ~/.gradle/gradle.properties). Must be https: the app blocks cleartext traffic.
+            val apiBaseUrl = providers.gradleProperty("wishvaultApiBaseUrl").orElse(PRODUCTION_API_BASE_URL).get()
+            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        }
         release {
+            buildConfigField("String", "API_BASE_URL", "\"$PRODUCTION_API_BASE_URL\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -104,8 +114,16 @@ dependencies {
 
     // Firebase (versions come from the BoM)
     implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.messaging)
+
+    // Google Sign-In through Credential Manager
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
 
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)

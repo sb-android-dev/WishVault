@@ -4,11 +4,14 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.sbdev.project.wishvault.data.local.CategoryEntity
+import com.sbdev.project.wishvault.data.local.PendingDeletionEntity
 import com.sbdev.project.wishvault.data.local.PriceHistoryEntity
+import com.sbdev.project.wishvault.data.local.SyncEntityType
 import com.sbdev.project.wishvault.data.local.WishItemEntity
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
 import com.sbdev.project.wishvault.data.local.WishlistEntity
 import com.sbdev.project.wishvault.data.local.insertDefaultWishlist
+import com.sbdev.project.wishvault.data.local.newSyncId
 import com.sbdev.project.wishvault.domain.model.SyncStatus
 import com.sbdev.project.wishvault.domain.repository.BackupRepository
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
@@ -165,20 +168,43 @@ class FileBackupRepository @Inject constructor(
         val fallbackCategory = backup.categories.firstOrNull()?.id
         require(backup.items.isEmpty() || fallbackCategory != null) { "Backup has items but no categories" }
 
+        val now = System.currentTimeMillis()
         db.withTransaction {
+            // A restore replaces the account's data everywhere: the rows being replaced are
+            // deleted on the server too (their replacements are uploaded as new rows).
+            db.syncDao.addDeletions(
+                db.wishlistDao.getAll().map { PendingDeletionEntity(SyncEntityType.LIST.name, it.uuid, now) } +
+                    db.categoryDao.getAll().map { PendingDeletionEntity(SyncEntityType.CATEGORY.name, it.uuid, now) } +
+                    db.itemDao.getAll().map { PendingDeletionEntity(SyncEntityType.ITEM.name, it.item.uuid, now) }
+            )
             db.priceHistoryDao.deleteAll()
             db.itemDao.deleteAll()
             db.categoryDao.deleteAll()
             db.wishlistDao.deleteAll()
 
-            db.wishlistDao.insertAll(backup.lists.map { WishlistEntity(it.id, it.name, it.emoji, it.createdAt, it.sortIndex) })
+            // Restored rows get new server IDs and are uploaded as new on the next sync.
+            db.wishlistDao.insertAll(
+                backup.lists.map {
+                    WishlistEntity(
+                        id = it.id, uuid = newSyncId(), name = it.name, emoji = it.emoji, createdAt = it.createdAt,
+                        updatedAt = now, sortIndex = it.sortIndex, syncStatus = SyncStatus.PENDING.name,
+                    )
+                }
+            )
             if (1L !in listIds) insertDefaultWishlist(db.openHelper.writableDatabase)
-            db.categoryDao.insertAll(backup.categories.map { CategoryEntity(it.id, it.name, it.color, it.background, it.icon) })
+            db.categoryDao.insertAll(
+                backup.categories.map {
+                    CategoryEntity(
+                        id = it.id, uuid = newSyncId(), name = it.name, color = it.color, background = it.background,
+                        icon = it.icon, createdAt = now, updatedAt = now, syncStatus = SyncStatus.PENDING.name,
+                    )
+                }
+            )
             db.itemDao.insertAll(
                 backup.items.map { i ->
                     val identity = LinkIdentity.of(i.link)
                     WishItemEntity(
-                        id = i.id, name = i.name, price = i.price,
+                        id = i.id, uuid = newSyncId(), name = i.name, price = i.price,
                         categoryId = if (i.categoryId in categoryIds) i.categoryId else fallbackCategory!!,
                         note = i.note, link = i.link,
                         listId = if (i.listId in listIds) i.listId else 1L,

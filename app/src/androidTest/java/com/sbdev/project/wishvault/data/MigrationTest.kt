@@ -114,6 +114,10 @@ class MigrationTest {
             assertEquals(null, items[1].item.productHash) // no link
             assertEquals("PENDING", phone.item.syncStatus)
 
+            // v8 server IDs (5 -> 6 -> 7 -> 8)
+            val uuids = items.map { it.item.uuid } + lists.map { it.uuid } + db.categoryDao.getAll().map { it.uuid }
+            assertEquals(12, uuids.toSet().size)
+
             assertEquals(9, db.categoryDao.getAll().size)
             assertEquals(1, db.wishlistDao.observeSummaries().first().size)
         } finally {
