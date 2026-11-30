@@ -1,0 +1,55 @@
+package com.sbdev.project.wishvault.di
+
+import com.sbdev.project.wishvault.BuildConfig
+import com.sbdev.project.wishvault.data.remote.FirebaseAuthInterceptor
+import com.sbdev.project.wishvault.data.remote.FirebaseIdTokenSource
+import com.sbdev.project.wishvault.data.remote.IdTokenSource
+import com.sbdev.project.wishvault.data.remote.TokenRefreshAuthenticator
+import com.sbdev.project.wishvault.data.remote.WishVaultApi
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object NetworkModule {
+
+    /**
+     * Its own client (not shared with link previews): it carries the auth interceptor. Timeouts
+     * allow for the free Render instance waking from sleep, which takes up to about a minute.
+     */
+    @Provides
+    @Singleton
+    fun provideWishVaultApi(
+        authInterceptor: FirebaseAuthInterceptor,
+        authenticator: TokenRefreshAuthenticator,
+    ): WishVaultApi {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(75, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder()
+                        .header("User-Agent", "WishVault/${BuildConfig.VERSION_NAME} (Android)")
+                        .build()
+                )
+            }
+            .addInterceptor(authInterceptor)
+            .authenticator(authenticator)
+            .build()
+        return WishVaultApi(client, BuildConfig.API_BASE_URL)
+    }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class NetworkBindingsModule {
+    @Binds abstract fun bindIdTokenSource(impl: FirebaseIdTokenSource): IdTokenSource
+}
