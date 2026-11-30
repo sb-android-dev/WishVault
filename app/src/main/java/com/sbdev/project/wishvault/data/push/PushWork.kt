@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -143,18 +144,24 @@ class PushTokenWorker @AssistedInject constructor(
     }
 }
 
-/** Receives FCM token changes (and, from 4.3.2, price-drop messages). */
+/** Receives FCM token changes and price-drop messages. */
 @AndroidEntryPoint
 class WishVaultMessagingService : FirebaseMessagingService() {
 
     @Inject lateinit var scheduler: PushScheduler
+    @Inject lateinit var priceDrops: PriceDropHandler
 
     override fun onNewToken(token: String) {
         scheduler.register()
     }
 
+    /**
+     * Runs on a background thread, also when the app isn't running; FCM allows several seconds,
+     * which saving the drop and building the notification fit in.
+     */
     override fun onMessageReceived(message: RemoteMessage) {
-        Log.i(TAG, "Push received: ${message.data.keys}") // handled in 4.3.2
+        val outcome = runBlocking { priceDrops.handle(message.data) }
+        Log.i(TAG, "Push ${message.data["type"]}: $outcome")
     }
 
     private companion object {

@@ -124,6 +124,13 @@ interface WishItemDao {
     @Query("SELECT COUNT(*) FROM wish_list_items WHERE image_url LIKE 'file:%' OR image_url LIKE 'content:%'")
     suspend fun countLocalPhotos(): Int
 
+    /** A price drop reported by the server (push): not marked for upload, the server has it. */
+    @Query(
+        "UPDATE wish_list_items SET item_price = :newPrice, previous_price = :previousPrice, has_unread_drop = 1, " +
+            "is_alert_dismissed = 0, last_checked_at = :checkedAt WHERE id = :id"
+    )
+    suspend fun applyPushedDrop(id: Long, newPrice: Double, previousPrice: Double, checkedAt: Long)
+
     /** Moves items without marking them for upload (the server already has the move). */
     @Query("UPDATE wish_list_items SET item_category = :toId WHERE item_category = :fromId")
     suspend fun moveCategoryLocally(fromId: Long, toId: Long)
