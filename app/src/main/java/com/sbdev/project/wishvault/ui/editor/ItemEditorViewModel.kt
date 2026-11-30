@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.ui.editor
 
+import com.sbdev.project.wishvault.product.url.ProductUrlNormalizer
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -25,7 +26,6 @@ import com.sbdev.project.wishvault.reminders.ReminderScheduler
 import com.sbdev.project.wishvault.ui.navigation.ItemEditorRoute
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
 import com.sbdev.project.wishvault.domain.url.LinkResolver
-import com.sbdev.project.wishvault.domain.url.ProductUrlNormalizer
 import com.sbdev.project.wishvault.domain.url.ResolveResult
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException

@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.data.linkpreview
 
+import com.sbdev.project.wishvault.product.page.LinkPreview
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log

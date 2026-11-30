@@ -1,5 +1,8 @@
 package com.sbdev.project.wishvault.data.repository
 
+import com.sbdev.project.wishvault.product.price.PriceChange
+import com.sbdev.project.wishvault.product.price.PriceCheckRules
+import com.sbdev.project.wishvault.product.url.ProductUrlNormalizer
 import androidx.room.withTransaction
 import com.sbdev.project.wishvault.data.local.PendingDeletionEntity
 import com.sbdev.project.wishvault.data.local.PriceHistoryEntity
@@ -13,11 +16,8 @@ import com.sbdev.project.wishvault.domain.model.DeletedItem
 import com.sbdev.project.wishvault.domain.model.InvalidItemException
 import com.sbdev.project.wishvault.domain.model.PricePoint
 import com.sbdev.project.wishvault.domain.model.SyncStatus
-import com.sbdev.project.wishvault.domain.pricecheck.PriceChange
-import com.sbdev.project.wishvault.domain.pricecheck.PriceCheckRules
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
 import com.sbdev.project.wishvault.domain.url.LinkResolutionScheduler
-import com.sbdev.project.wishvault.domain.url.ProductUrlNormalizer
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.Wishlist
 import com.sbdev.project.wishvault.domain.model.WishlistSummary

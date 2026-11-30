@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.data.pricecheck
 
+import com.sbdev.project.wishvault.product.price.PagePrice
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
@@ -13,7 +14,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.sbdev.project.wishvault.data.linkpreview.ProductPageFetcher
-import com.sbdev.project.wishvault.domain.pricecheck.PagePrice
 import com.sbdev.project.wishvault.domain.pricecheck.PriceCheckRunner
 import com.sbdev.project.wishvault.domain.pricecheck.ProductPriceSource
 import com.sbdev.project.wishvault.domain.repository.SettingsRepository

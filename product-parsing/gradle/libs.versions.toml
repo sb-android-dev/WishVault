@@ -1,0 +1,17 @@
+# Keep these in step with the app (gradle/libs.versions.toml); kotlin also with
+# backend/gradle/libs.versions.toml.
+[versions]
+kotlin = "2.4.21"
+jsoup = "1.24.1"
+serialization = "1.8.1"
+junit = "4.13.2"
+jspecify = "1.0.0"
+
+[libraries]
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.domain.repository
 
+import com.sbdev.project.wishvault.product.price.PriceChange
 import android.net.Uri
 import com.sbdev.project.wishvault.domain.model.AppSettings
 import com.sbdev.project.wishvault.domain.model.Category
@@ -10,7 +11,6 @@ import com.sbdev.project.wishvault.domain.model.ThemeMode
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.Wishlist
 import com.sbdev.project.wishvault.domain.model.WishlistSummary
-import com.sbdev.project.wishvault.domain.pricecheck.PriceChange
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
 import kotlinx.coroutines.flow.Flow
 

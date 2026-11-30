@@ -1,5 +1,8 @@
 package com.sbdev.project.wishvault.domain.pricecheck
 
+import com.sbdev.project.wishvault.product.price.PagePrice
+import com.sbdev.project.wishvault.product.price.PriceChange
+import com.sbdev.project.wishvault.product.price.PriceCheckRules
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.item
 import com.sbdev.project.wishvault.StubWishItemRepository
@@ -9,22 +12,6 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PriceCheckTest {
-
-    @Test
-    fun `rules classify changes to the cent`() {
-        assertEquals(PriceChange.DROPPED, PriceCheckRules.evaluate(599.0, 549.0))
-        assertEquals(PriceChange.INCREASED, PriceCheckRules.evaluate(599.0, 649.0))
-        assertEquals(PriceChange.UNCHANGED, PriceCheckRules.evaluate(599.0, 599.001))
-        assertEquals(PriceChange.NOT_FOUND, PriceCheckRules.evaluate(599.0, null))
-    }
-
-    @Test
-    fun `page prices count only in the item's currency or without one`() {
-        assertEquals(true, PriceCheckRules.accepts(PagePrice(10.0, "INR"), "INR"))
-        assertEquals(true, PriceCheckRules.accepts(PagePrice(10.0, null), "INR"))
-        assertEquals(true, PriceCheckRules.accepts(PagePrice(10.0, "inr"), "INR"))
-        assertEquals(false, PriceCheckRules.accepts(PagePrice(10.0, "USD"), "INR"))
-    }
 
     /** Records what the runner asked for; the real rules are covered by the repository tests. */
     private class FakeItems(private val due: List<WishItem>) : StubWishItemRepository() {

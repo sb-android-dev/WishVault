@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.data.linkpreview
 
+import com.sbdev.project.wishvault.product.page.LinkPreview
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

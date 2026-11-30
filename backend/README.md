@@ -3,6 +3,11 @@
 Ktor server the WishVault app syncs with. Separate Gradle build from the Android app; run
 commands from this folder.
 
+Product-page parsing (link normalization, price and page parsing, price-change rules) lives in
+`../product-parsing`, a plain Kotlin/JVM build that both the backend and the app include, so they
+read pages and compare prices the same way. Its tests: `./gradlew :product-parsing:test`. The
+Docker image is built from the repository root for this reason (`docker build -f backend/Dockerfile .`).
+
 ## Configuration
 
 All settings come from environment variables:
@@ -35,6 +40,7 @@ set -a; . ./.env.local; set +a; ./gradlew run
 
 ```sh
 ./gradlew test          # unit + database tests (downloads an embedded PostgreSQL, no Docker needed)
+./gradlew :product-parsing:test   # shared parser tests
 ./gradlew run           # start locally (needs DATABASE_URL)
 ./gradlew buildFatJar   # build/libs/wishvault-backend.jar
 ```

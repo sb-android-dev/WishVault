@@ -1,11 +1,11 @@
 package com.sbdev.project.wishvault.data
 
+import com.sbdev.project.wishvault.product.url.ProductUrlNormalizer
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sbdev.project.wishvault.data.local.MIGRATION_6_7
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
-import com.sbdev.project.wishvault.domain.url.ProductUrlNormalizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule

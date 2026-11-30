@@ -1,9 +1,9 @@
 package com.sbdev.project.wishvault
 
+import com.sbdev.project.wishvault.product.price.PriceChange
 import com.sbdev.project.wishvault.domain.model.DeletedItem
 import com.sbdev.project.wishvault.domain.model.PricePoint
 import com.sbdev.project.wishvault.domain.model.WishItem
-import com.sbdev.project.wishvault.domain.pricecheck.PriceChange
 import com.sbdev.project.wishvault.domain.repository.WishItemRepository
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
 import kotlinx.coroutines.flow.Flow
