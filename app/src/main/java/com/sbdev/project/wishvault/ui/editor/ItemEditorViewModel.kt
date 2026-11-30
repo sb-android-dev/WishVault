@@ -9,6 +9,8 @@ import com.sbdev.project.wishvault.core.Links
 import com.sbdev.project.wishvault.core.Money
 import com.sbdev.project.wishvault.data.linkpreview.ProductPageFetcher
 import com.sbdev.project.wishvault.data.media.ImageStorage
+import com.sbdev.project.wishvault.data.notifications.NotificationPromptController
+import com.sbdev.project.wishvault.data.notifications.PromptReason
 import com.sbdev.project.wishvault.di.ApplicationScope
 import com.sbdev.project.wishvault.domain.model.Category
 import com.sbdev.project.wishvault.domain.model.InvalidItemException
@@ -105,6 +107,7 @@ class ItemEditorViewModel @Inject constructor(
     private val reminders: ReminderScheduler,
     private val linkResolver: LinkResolver,
     @ApplicationScope private val appScope: CoroutineScope,
+    private val notificationPrompt: NotificationPromptController,
 ) : ViewModel() {
 
     private val route = savedStateHandle.toRoute<ItemEditorRoute>()
@@ -395,6 +398,13 @@ class ItemEditorViewModel @Inject constructor(
                 (sessionPhotos - setOfNotNull(item.imageUrl)).forEach { imageStorage.deleteIfLocal(it) }
                 base?.imageUrl?.takeIf { it != item.imageUrl }?.let { imageStorage.deleteIfLocal(it) }
                 sessionPhotos.clear()
+                val promptReason = when {
+                    item.targetPrice != null -> PromptReason.TARGET_PRICE
+                    item.targetDate != null -> PromptReason.TARGET_DATE
+                    base == null && items.observeAllItems().first().size == 1 -> PromptReason.FIRST_WISH
+                    else -> null
+                }
+                promptReason?.let { notificationPrompt.consider(it) }
                 events.send(EditorEvent.Saved)
             } catch (e: InvalidItemException) {
                 _state.update { it.copy(isSaving = false) }

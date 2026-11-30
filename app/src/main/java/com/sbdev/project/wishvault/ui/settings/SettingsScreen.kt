@@ -1,10 +1,29 @@
 package com.sbdev.project.wishvault.ui.settings
 
 import android.net.Uri
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.sbdev.project.wishvault.reminders.Notifications
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import com.sbdev.project.wishvault.domain.auth.AuthRepository
+import com.sbdev.project.wishvault.domain.auth.AuthUser
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -20,6 +39,12 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.CircularProgressIndicator
+import com.sbdev.project.wishvault.data.sync.AccountSession
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,6 +110,20 @@ sealed interface SettingsMessage {
     data object NothingToSimulate : SettingsMessage
 }
 
+/** Where the user is in signing out. */
+sealed interface SignOutStep {
+    data object Idle : SignOutStep
+
+    /** Asking to confirm; [localPhotos] items have photos that aren't backed up yet. */
+    data class Confirm(val localPhotos: Int) : SignOutStep
+
+    /** Uploading pending changes before signing out. */
+    data object Uploading : SignOutStep
+
+    /** Some changes couldn't be uploaded; signing out anyway loses them. */
+    data class Unsynced(val changes: Int) : SignOutStep
+}
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
@@ -93,10 +132,52 @@ class SettingsViewModel @Inject constructor(
     private val linkResolution: LinkResolutionScheduler,
     private val priceCheck: PriceCheckScheduler,
     private val items: WishItemRepository,
+    private val auth: AuthRepository,
+    private val session: AccountSession,
 ) : ViewModel() {
 
     val state: StateFlow<AppSettings> = settings.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    val account: StateFlow<AuthUser?> = auth.currentUser
+
+    private val _signOutStep = MutableStateFlow<SignOutStep>(SignOutStep.Idle)
+    val signOutStep: StateFlow<SignOutStep> = _signOutStep
+    private var signOutJob: Job? = null
+
+    fun requestSignOut() {
+        signOutJob?.cancel()
+        signOutJob = viewModelScope.launch { _signOutStep.value = SignOutStep.Confirm(session.localPhotoCount()) }
+    }
+
+    /**
+     * Uploads pending changes, then signs out and clears this phone's copy of the data (it's in
+     * the account). If something couldn't be uploaded, asks first.
+     */
+    fun confirmSignOut() {
+        signOutJob?.cancel()
+        signOutJob = viewModelScope.launch {
+            _signOutStep.value = SignOutStep.Uploading
+            val check = session.prepareSignOut()
+            if (check.unsyncedChanges == 0) finishSignOut() else _signOutStep.value = SignOutStep.Unsynced(check.unsyncedChanges)
+        }
+    }
+
+    fun signOutAnyway() {
+        signOutJob?.cancel()
+        signOutJob = viewModelScope.launch { finishSignOut() }
+    }
+
+    fun cancelSignOut() {
+        signOutJob?.cancel()
+        _signOutStep.value = SignOutStep.Idle
+    }
+
+    /** The app shows the sign-in screen as soon as the user is signed out. */
+    private suspend fun finishSignOut() {
+        session.signOut()
+        _signOutStep.value = SignOutStep.Idle
+    }
 
     private val messages = Channel<SettingsMessage>(Channel.BUFFERED)
     val messageFlow: Flow<SettingsMessage> = messages.receiveAsFlow()
@@ -146,7 +227,9 @@ class SettingsViewModel @Inject constructor(
 @Composable
 fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val signOutStep by viewModel.signOutStep.collectAsStateWithLifecycle()
     var themeDialog by rememberSaveable { mutableStateOf(false) }
     var currencyDialog by rememberSaveable { mutableStateOf(false) }
     var confirmRestore by rememberSaveable { mutableStateOf(false) }
@@ -189,6 +272,23 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            account?.let { user ->
+                Header(stringResource(R.string.settings_account))
+                ListItem(
+                    headlineContent = { Text(user.displayName ?: user.email ?: stringResource(R.string.account_google)) },
+                    supportingContent = user.email?.takeIf { user.displayName != null }?.let { email -> { Text(email) } },
+                    leadingContent = { AccountAvatar(user.photoUrl) },
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.action_sign_out)) },
+                    supportingContent = { Text(stringResource(R.string.settings_sign_out_desc)) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null) },
+                    modifier = Modifier.clickable { viewModel.requestSignOut() },
+                )
+            }
+
+            NotificationsRow()
+
             Header(stringResource(R.string.settings_appearance))
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_theme)) },
@@ -277,6 +377,12 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
             onDismiss = { currencyDialog = false },
         )
     }
+    SignOutDialogs(
+        step = signOutStep,
+        onConfirm = viewModel::confirmSignOut,
+        onSignOutAnyway = viewModel::signOutAnyway,
+        onCancel = viewModel::cancelSignOut,
+    )
     if (confirmRestore) {
         AlertDialog(
             onDismissRequest = { confirmRestore = false },
@@ -290,6 +396,109 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
             },
             dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
+    }
+}
+
+/**
+ * Whether the app may post notifications (price drops, reminders). When it can't, tapping opens
+ * the system settings for the app: the app only asks itself at a few moments and stops after a
+ * denial (see NotificationPromptController).
+ */
+@Composable
+private fun NotificationsRow() {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(Notifications.canPost(context)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = Notifications.canPost(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.settings_notifications)) },
+        supportingContent = {
+            Text(stringResource(if (allowed) R.string.settings_notifications_on else R.string.settings_notifications_off))
+        },
+        leadingContent = {
+            Icon(if (allowed) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff, null)
+        },
+        modifier = if (allowed) Modifier else Modifier.clickable {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            }
+            context.startActivity(intent)
+        },
+    )
+}
+
+@Composable
+private fun SignOutDialogs(
+    step: SignOutStep,
+    onConfirm: () -> Unit,
+    onSignOutAnyway: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val cancel = @Composable { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } }
+    when (step) {
+        SignOutStep.Idle -> Unit
+        is SignOutStep.Confirm -> AlertDialog(
+            onDismissRequest = onCancel,
+            title = { Text(stringResource(R.string.sign_out_confirm_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.sign_out_confirm_message))
+                    if (step.localPhotos > 0) {
+                        Text(
+                            pluralStringResource(R.plurals.sign_out_photos_warning, step.localPhotos, step.localPhotos),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.action_sign_out)) } },
+            dismissButton = cancel,
+        )
+        SignOutStep.Uploading -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.sign_out_uploading_title)) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                    Text(stringResource(R.string.sign_out_uploading_message))
+                }
+            },
+            confirmButton = {},
+            dismissButton = cancel,
+        )
+        is SignOutStep.Unsynced -> AlertDialog(
+            onDismissRequest = onCancel,
+            title = { Text(stringResource(R.string.sign_out_unsynced_title)) },
+            text = { Text(pluralStringResource(R.plurals.sign_out_unsynced_message, step.changes, step.changes)) },
+            confirmButton = {
+                TextButton(onClick = onSignOutAnyway) {
+                    Text(stringResource(R.string.action_sign_out_anyway), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = cancel,
+        )
+    }
+}
+
+/** The Google profile photo, or a generic account icon when there is none (or it fails to load). */
+@Composable
+private fun AccountAvatar(photoUrl: String?) {
+    var loaded by remember(photoUrl) { mutableStateOf(false) }
+    Box(Modifier.size(40.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+        if (!loaded) Icon(Icons.Outlined.AccountCircle, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (photoUrl != null) {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onState = { loaded = it is AsyncImagePainter.State.Success },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

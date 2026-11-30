@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -16,8 +17,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.activity.viewModels
 import com.sbdev.project.wishvault.core.Links
+import com.sbdev.project.wishvault.data.notifications.NotificationPromptController
+import com.sbdev.project.wishvault.data.notifications.PromptReason
+import com.sbdev.project.wishvault.ui.notifications.NotificationPromptHost
+import kotlinx.coroutines.launch
+import com.sbdev.project.wishvault.domain.auth.AuthRepository
+import com.sbdev.project.wishvault.domain.auth.AuthUser
 import com.sbdev.project.wishvault.domain.model.AppSettings
 import com.sbdev.project.wishvault.domain.repository.SettingsRepository
+import com.sbdev.project.wishvault.ui.auth.SignInRoot
 import com.sbdev.project.wishvault.ui.navigation.AppNavHost
 import com.sbdev.project.wishvault.ui.navigation.ExternalRequest
 import com.sbdev.project.wishvault.ui.theme.WishlistTheme
@@ -48,6 +56,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val request by viewModel.externalRequest.collectAsStateWithLifecycle()
+            val signedIn = viewModel.currentUser.collectAsStateWithLifecycle().value != null
             val current = settings ?: return@setContent
             val darkTheme = isAppInDarkTheme(current.themeMode)
 
@@ -68,10 +77,24 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = current.dynamicColor,
             ) {
                 CompositionLocalProvider(LocalCurrency provides current.currencyCode) {
-                    AppNavHost(
-                        externalRequest = request,
-                        onExternalRequestHandled = viewModel::clearExternalRequest,
-                    )
+                    // Signed out: only the sign-in screen. Signing in swaps in the app (so Back from
+                    // the dashboard can't return here), and signing out swaps it back. Shares and
+                    // notification taps that arrive while signed out wait until after sign-in.
+                    AnimatedContent(targetState = signedIn, label = "auth") { isSignedIn ->
+                        if (isSignedIn) {
+                            AppNavHost(
+                                externalRequest = request,
+                                onExternalRequestHandled = viewModel::clearExternalRequest,
+                            )
+                            NotificationPromptHost(
+                                reason = viewModel.notificationPrompt.collectAsStateWithLifecycle().value,
+                                onNotNow = viewModel::notificationsNotNow,
+                                onResult = viewModel::onNotificationPermissionResult,
+                            )
+                        } else {
+                            SignInRoot()
+                        }
+                    }
                 }
             }
         }
@@ -115,7 +138,16 @@ class MainActivity : ComponentActivity() {
 @HiltViewModel
 class MainViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
+    authRepository: AuthRepository,
+    private val prompt: NotificationPromptController,
 ) : ViewModel() {
+
+    val notificationPrompt: StateFlow<PromptReason?> = prompt.request
+
+    fun notificationsNotNow() = viewModelScope.launch { prompt.notNow() }
+    fun onNotificationPermissionResult(granted: Boolean) = viewModelScope.launch { prompt.onPermissionResult(granted) }
+
+    val currentUser: StateFlow<AuthUser?> = authRepository.currentUser
 
     val settings: StateFlow<AppSettings?> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)

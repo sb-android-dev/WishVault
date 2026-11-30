@@ -2,9 +2,11 @@ package com.sbdev.project.wishvault.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
+import java.util.UUID
 
 @Database(
     entities = [
@@ -12,8 +14,10 @@ import com.sbdev.project.wishvault.domain.url.LinkIdentity
         CategoryEntity::class,
         WishlistEntity::class,
         PriceHistoryEntity::class,
+        PendingDeletionEntity::class,
+        SyncStateEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class WishlistDatabase : RoomDatabase() {
@@ -22,13 +26,14 @@ abstract class WishlistDatabase : RoomDatabase() {
     abstract val categoryDao: CategoryDao
     abstract val wishlistDao: WishlistDao
     abstract val priceHistoryDao: PriceHistoryDao
+    abstract val syncDao: SyncDao
 
     companion object {
         /** Kept from v1 so existing installs open the same file. */
         const val DATABASE_NAME = "wish_list_db.db"
 
         val ALL_MIGRATIONS: Array<Migration> by lazy {
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
         }
     }
 }
@@ -37,22 +42,52 @@ abstract class WishlistDatabase : RoomDatabase() {
 object SeedCallback : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         super.onCreate(db)
-        DefaultData.categories.forEach { seed ->
-            db.execSQL(
-                "INSERT INTO category_items (item_name, item_color, item_background, item_icon) VALUES (?, ?, ?, ?)",
-                arrayOf<Any>(seed.name, seed.color, seed.background, seed.icon)
-            )
-        }
-        insertDefaultWishlist(db)
+        seedDefaults(db)
     }
 }
 
+/**
+ * Removes everything, sync bookkeeping included, and puts back the default categories and list,
+ * as on a fresh install. Used when the local data no longer belongs to the signed-in account.
+ */
+suspend fun WishlistDatabase.clearAndSeed() = withTransaction {
+    priceHistoryDao.deleteAll()
+    itemDao.deleteAll()
+    categoryDao.deleteAll()
+    wishlistDao.deleteAll()
+    syncDao.clearDeletions()
+    syncDao.clearState()
+    seedDefaults(openHelper.writableDatabase)
+}
+
+/** The default categories and list (current schema). */
+internal fun seedDefaults(db: SupportSQLiteDatabase) {
+    val now = System.currentTimeMillis()
+    DefaultData.categories.forEach { seed ->
+        db.execSQL(
+            "INSERT INTO category_items (uuid, item_name, item_color, item_background, item_icon, created_at, updated_at, sync_status) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')",
+            arrayOf<Any>(newSyncId(), seed.name, seed.color, seed.background, seed.icon, now, now)
+        )
+    }
+    insertDefaultWishlist(db)
+}
+
+/** Adds the default list (local ID 1) if missing. Current schema only; migrations use their own SQL. */
 internal fun insertDefaultWishlist(db: SupportSQLiteDatabase) {
+    val now = System.currentTimeMillis()
     db.execSQL(
-        "INSERT OR IGNORE INTO wishlists (id, name, emoji, created_at, sort_index) VALUES (1, ?, ?, ?, 0)",
-        arrayOf<Any>(DefaultData.DEFAULT_LIST_NAME, DefaultData.DEFAULT_LIST_EMOJI, System.currentTimeMillis())
+        "INSERT OR IGNORE INTO wishlists (id, uuid, name, emoji, created_at, updated_at, sort_index, sync_status) " +
+            "VALUES (1, ?, ?, ?, ?, ?, 0, 'PENDING')",
+        arrayOf<Any>(newSyncId(), DefaultData.DEFAULT_LIST_NAME, DefaultData.DEFAULT_LIST_EMOJI, now, now)
     )
 }
+
+/**
+ * A new server ID. Random, never derived from content: the server's IDs are global across
+ * accounts, so two accounts must never produce the same one.
+ */
+fun newSyncId(): String = UUID.randomUUID().toString()
 
 /* ----------------------------------------------------------------------------------------- */
 /* Migrations. 1→5 are unchanged from earlier releases.                                       */
@@ -106,7 +141,10 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
             "CREATE TABLE IF NOT EXISTS `wishlists` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                 "`name` TEXT NOT NULL, `emoji` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `sort_index` INTEGER NOT NULL)"
         )
-        insertDefaultWishlist(db)
+        db.execSQL(
+            "INSERT OR IGNORE INTO wishlists (id, name, emoji, created_at, sort_index) VALUES (1, ?, ?, ?, 0)",
+            arrayOf<Any>(DefaultData.DEFAULT_LIST_NAME, DefaultData.DEFAULT_LIST_EMOJI, now)
+        )
 
         db.execSQL("ALTER TABLE category_items ADD COLUMN item_icon TEXT NOT NULL DEFAULT 'other'")
         DefaultData.legacyCategories.forEach { seed ->
@@ -182,6 +220,50 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
                 arrayOf<Any?>(initial, previous, identity.normalizedUrl, identity.productHash, row.id),
             )
         }
+    }
+}
+
+/**
+ * Version 8 (Phase 4, sync):
+ * - lists, categories and items get a random `uuid`: the ID shared with the server
+ * - lists and categories get `updated_at` and `sync_status` (items already have them), categories
+ *   also `created_at`; everything starts `PENDING` so the first sync uploads it
+ * - new `pending_deletions` (deletes not yet uploaded) and `sync_state` (the `/changes` cursor)
+ */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val now = System.currentTimeMillis()
+        with(db) {
+            execSQL("ALTER TABLE wish_list_items ADD COLUMN uuid TEXT NOT NULL DEFAULT ''")
+
+            execSQL("ALTER TABLE category_items ADD COLUMN uuid TEXT NOT NULL DEFAULT ''")
+            execSQL("ALTER TABLE category_items ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0")
+            execSQL("ALTER TABLE category_items ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
+            execSQL("ALTER TABLE category_items ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'PENDING'")
+            execSQL("UPDATE category_items SET created_at = $now, updated_at = $now")
+
+            execSQL("ALTER TABLE wishlists ADD COLUMN uuid TEXT NOT NULL DEFAULT ''")
+            execSQL("ALTER TABLE wishlists ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
+            execSQL("ALTER TABLE wishlists ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'PENDING'")
+            execSQL("UPDATE wishlists SET updated_at = created_at")
+        }
+
+        listOf("wish_list_items", "category_items", "wishlists").forEach { table ->
+            val ids = buildList {
+                db.query("SELECT id FROM $table").use { c -> while (c.moveToNext()) add(c.getLong(0)) }
+            }
+            ids.forEach { id -> db.execSQL("UPDATE $table SET uuid = ? WHERE id = ?", arrayOf<Any>(newSyncId(), id)) }
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_${table}_uuid` ON `$table` (`uuid`)")
+        }
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `pending_deletions` (`entity_type` TEXT NOT NULL, `uuid` TEXT NOT NULL, " +
+                "`deleted_at` INTEGER NOT NULL, PRIMARY KEY(`entity_type`, `uuid`))"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_state` (`id` INTEGER NOT NULL, `change_cursor` INTEGER NOT NULL, " +
+                "`account_uid` TEXT, PRIMARY KEY(`id`))"
+        )
     }
 }
 

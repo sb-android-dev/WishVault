@@ -1,8 +1,11 @@
 package com.sbdev.project.wishvault.data.repository
 
 import androidx.room.withTransaction
+import com.sbdev.project.wishvault.data.local.PendingDeletionEntity
 import com.sbdev.project.wishvault.data.local.PriceHistoryEntity
+import com.sbdev.project.wishvault.data.local.SyncEntityType
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
+import com.sbdev.project.wishvault.data.local.newSyncId
 import com.sbdev.project.wishvault.data.mapper.toDomain
 import com.sbdev.project.wishvault.data.mapper.toEntity
 import com.sbdev.project.wishvault.domain.model.Category
@@ -65,7 +68,7 @@ class RoomWishItemRepository @Inject constructor(
                     productHash = identity.productHash,
                     syncStatus = SyncStatus.PENDING,
                 )
-                val id = itemDao.insert(new.toEntity())
+                val id = itemDao.insert(new.toEntity(newSyncId()))
                 historyDao.insert(PriceHistoryEntity(itemId = id, price = item.price, recordedAt = now))
                 id
             } else {
@@ -88,7 +91,7 @@ class RoomWishItemRepository @Inject constructor(
                     lastCheckedAt = existing.lastCheckedAt,
                     syncStatus = SyncStatus.PENDING,
                 )
-                itemDao.update(updated.toEntity())
+                itemDao.update(updated.toEntity(existing.uuid))
                 if (existing.price != item.price) {
                     historyDao.insert(PriceHistoryEntity(itemId = item.id, price = item.price, recordedAt = now))
                 }
@@ -100,15 +103,21 @@ class RoomWishItemRepository @Inject constructor(
     }
 
     override suspend fun delete(id: Long): DeletedItem? = db.withTransaction {
-        val item = itemDao.get(id)?.toDomain() ?: return@withTransaction null
+        val row = itemDao.get(id) ?: return@withTransaction null
         val history = historyDao.get(id).map { it.toDomain() }
         itemDao.delete(id) // price history is removed by the FK cascade
-        DeletedItem(item, history)
+        db.syncDao.addDeletions(listOf(PendingDeletionEntity(SyncEntityType.ITEM.name, row.item.uuid, clock.now())))
+        DeletedItem(row.toDomain(), history)
     }
 
+    /**
+     * Undo of [delete]. The item comes back under a new server ID: the old one may already be
+     * deleted on the server, and a tombstone there is final.
+     */
     override suspend fun restore(deleted: DeletedItem) {
         val id = db.withTransaction {
-            val id = itemDao.insert(deleted.item.toEntity())
+            val restored = deleted.item.copy(updatedAt = clock.now(), syncStatus = SyncStatus.PENDING)
+            val id = itemDao.insert(restored.toEntity(newSyncId()))
             historyDao.insertAll(deleted.history.map { it.copy(id = 0, itemId = id).toEntity() })
             id
         }
@@ -186,6 +195,7 @@ class RoomWishItemRepository @Inject constructor(
 @Singleton
 class RoomCategoryRepository @Inject constructor(
     private val db: WishlistDatabase,
+    private val clock: Clock,
 ) : CategoryRepository {
 
     override fun observeCategories(): Flow<List<Category>> =
@@ -196,15 +206,27 @@ class RoomCategoryRepository @Inject constructor(
 
     override suspend fun upsert(category: Category): Long {
         require(category.name.isNotBlank()) { "Category name can't be empty" }
-        val result = db.categoryDao.upsert(category.copy(name = category.name.trim()).toEntity())
-        return if (category.id > 0) category.id else result
+        val trimmed = category.copy(name = category.name.trim())
+        val now = clock.now()
+        return db.withTransaction {
+            val existing = category.id.takeIf { it > 0 }?.let { db.categoryDao.getEntity(it) }
+            if (existing == null) {
+                db.categoryDao.insert(trimmed.copy(id = 0).toEntity(newSyncId(), createdAt = now, updatedAt = now))
+            } else {
+                db.categoryDao.update(trimmed.toEntity(existing.uuid, createdAt = existing.createdAt, updatedAt = now))
+                category.id
+            }
+        }
     }
 
     override suspend fun delete(category: Category, reassignToId: Long) {
         require(category.id != reassignToId) { "Can't move items into the category being deleted" }
+        val now = clock.now()
         db.withTransaction {
-            db.itemDao.reassignCategory(category.id, reassignToId)
+            val existing = db.categoryDao.getEntity(category.id) ?: return@withTransaction
+            db.itemDao.reassignCategory(category.id, reassignToId, now)
             db.categoryDao.delete(category.id)
+            db.syncDao.addDeletions(listOf(PendingDeletionEntity(SyncEntityType.CATEGORY.name, existing.uuid, now)))
         }
     }
 }
@@ -212,6 +234,7 @@ class RoomCategoryRepository @Inject constructor(
 @Singleton
 class RoomWishlistRepository @Inject constructor(
     private val db: WishlistDatabase,
+    private val clock: Clock,
 ) : WishlistRepository {
 
     override fun observeLists(): Flow<List<WishlistSummary>> =
@@ -221,22 +244,31 @@ class RoomWishlistRepository @Inject constructor(
 
     override suspend fun upsert(list: Wishlist): Long {
         require(list.name.isNotBlank()) { "List name can't be empty" }
+        val trimmed = list.copy(name = list.name.trim())
+        val now = clock.now()
         return db.withTransaction {
-            if (list.id > 0) {
-                db.wishlistDao.upsert(list.copy(name = list.name.trim()).toEntity())
-                list.id
-            } else {
+            val existing = list.id.takeIf { it > 0 }?.let { db.wishlistDao.getEntity(it) }
+            if (existing == null) {
                 val index = db.wishlistDao.nextSortIndex()
-                db.wishlistDao.upsert(list.copy(name = list.name.trim(), sortIndex = index).toEntity())
+                db.wishlistDao.insert(trimmed.copy(id = 0, sortIndex = index).toEntity(newSyncId(), updatedAt = now))
+            } else {
+                db.wishlistDao.update(trimmed.copy(createdAt = existing.createdAt).toEntity(existing.uuid, updatedAt = now))
+                list.id
             }
         }
     }
 
+    /** Deletes the list and its items; each delete is recorded for upload. */
     override suspend fun delete(id: Long) {
         require(id != Wishlist.DEFAULT_ID) { "The default list can't be deleted" }
+        val now = clock.now()
         db.withTransaction {
+            val existing = db.wishlistDao.getEntity(id) ?: return@withTransaction
+            val deletions = db.itemDao.getUuidsByList(id).map { PendingDeletionEntity(SyncEntityType.ITEM.name, it, now) } +
+                PendingDeletionEntity(SyncEntityType.LIST.name, existing.uuid, now)
             db.itemDao.deleteByList(id)
             db.wishlistDao.delete(id)
+            db.syncDao.addDeletions(deletions)
         }
     }
 }

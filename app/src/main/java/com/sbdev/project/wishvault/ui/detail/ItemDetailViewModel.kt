@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.sbdev.project.wishvault.data.media.ImageStorage
+import com.sbdev.project.wishvault.data.notifications.NotificationPromptController
+import com.sbdev.project.wishvault.data.notifications.PromptReason
 import com.sbdev.project.wishvault.domain.model.PricePoint
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.WishlistSummary
@@ -46,6 +48,7 @@ class ItemDetailViewModel @Inject constructor(
     lists: WishlistRepository,
     private val reminders: ReminderScheduler,
     private val imageStorage: ImageStorage,
+    private val notificationPrompt: NotificationPromptController,
 ) : ViewModel() {
 
     private val itemId = savedStateHandle.toRoute<ItemDetailRoute>().itemId
@@ -95,7 +98,10 @@ class ItemDetailViewModel @Inject constructor(
     fun onSetTargetPrice(target: Double?) {
         val item = state.value.item ?: return
         if (item.targetPrice == target) return
-        viewModelScope.launch { items.upsert(item.copy(targetPrice = target)) }
+        viewModelScope.launch {
+            items.upsert(item.copy(targetPrice = target))
+            if (target != null) notificationPrompt.consider(PromptReason.TARGET_PRICE)
+        }
     }
 
     fun onMoveToList(summary: WishlistSummary) {
