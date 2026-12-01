@@ -8,6 +8,9 @@ import com.sbdev.project.wishvault.api.auth.FirebaseTokenVerifier
 import com.sbdev.project.wishvault.api.auth.IdentityProvider
 import com.sbdev.project.wishvault.api.auth.TokenVerifier
 import com.sbdev.project.wishvault.api.auth.UserProvisioner
+import com.sbdev.project.wishvault.api.jobs.PendingPriceSweep
+import com.sbdev.project.wishvault.api.jobs.PriceSweep
+import com.sbdev.project.wishvault.api.jobs.SweepLauncher
 import com.sbdev.project.wishvault.api.plugins.ProtectionConfig
 import com.sbdev.project.wishvault.api.repository.DeviceRepository
 import com.sbdev.project.wishvault.api.repository.ExposedUserRepository
@@ -17,11 +20,19 @@ import com.sbdev.project.wishvault.api.repository.UserRepository
 import com.sbdev.project.wishvault.api.routes.DatabaseReadinessCheck
 import com.sbdev.project.wishvault.api.routes.ReadinessCheck
 import com.zaxxer.hikari.HikariDataSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.koin.core.qualifier.named
 import org.koin.dsl.bind
 import org.koin.dsl.module
 import org.koin.dsl.onClose
 import javax.sql.DataSource
+
+/** Scope of background jobs (price sweeps); cancelled when the server stops. */
+val JOBS_SCOPE = named("jobs")
 
 /**
  * Production wiring: a pooled, migrated PostgreSQL database and, when [AppConfig.firebase] is set,
@@ -46,6 +57,14 @@ fun appModule(config: AppConfig) = module {
     single { SyncValidator() }
     single { DeviceRepository(get()) }
     single { AccountDeletion(get(), get(), get()) }
+
+    config.cron?.let { cron ->
+        single { cron }
+        single<CoroutineScope>(JOBS_SCOPE) { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+            .onClose { it?.cancel() }
+        single<PriceSweep> { PendingPriceSweep() }
+        single { SweepLauncher(get(), get(JOBS_SCOPE)) }
+    }
 
     config.firebase?.let { firebase ->
         single<FirebaseApp>(createdAtStart = true) { FirebaseAdmin.initialize(firebase) }

@@ -14,6 +14,8 @@ data class AppConfig(
     val behindProxy: Boolean = false,
     /** Build identifier (`APP_VERSION`, set by the Docker image); reported by `/health/live`. */
     val version: String? = null,
+    /** Secret of the scheduled jobs endpoint; null disables it (see CronConfig). */
+    val cron: CronConfig? = null,
 ) {
     companion object {
         const val DEFAULT_PORT = 8080
@@ -32,6 +34,7 @@ data class AppConfig(
                 firebase = FirebaseConfig.fromEnv(env),
                 behindProxy = env["BEHIND_PROXY"].toBoolean(),
                 version = env["APP_VERSION"]?.takeIf { it.isNotBlank() },
+                cron = CronConfig.fromEnv(env),
             )
         }
     }
@@ -63,6 +66,25 @@ class FirebaseConfig(
                 ?: error("Set FIREBASE_SERVICE_ACCOUNT_JSON (or GOOGLE_APPLICATION_CREDENTIALS) to the Firebase service-account key")
             return FirebaseConfig(json, env["FIREBASE_PROJECT_ID"]?.takeIf { it.isNotBlank() })
         }
+    }
+}
+
+/**
+ * Shared secret the scheduled workflow sends as `X-Cron-Secret` to start a price sweep
+ * (`CRON_SECRET`; the same value is a GitHub Actions secret). Unset means the jobs endpoint is off.
+ */
+class CronConfig(val secret: String) {
+    init {
+        require(secret.length >= MIN_LENGTH) { "CRON_SECRET must be at least $MIN_LENGTH characters" }
+    }
+
+    override fun toString() = "CronConfig(secret=***)"
+
+    companion object {
+        const val MIN_LENGTH = 32
+
+        fun fromEnv(env: Map<String, String>): CronConfig? =
+            env["CRON_SECRET"]?.trim()?.takeIf { it.isNotEmpty() }?.let(::CronConfig)
     }
 }
 

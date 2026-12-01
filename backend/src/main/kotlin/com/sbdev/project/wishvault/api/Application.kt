@@ -1,7 +1,9 @@
 package com.sbdev.project.wishvault.api
 
 import com.sbdev.project.wishvault.api.config.AppConfig
+import com.sbdev.project.wishvault.api.config.CronConfig
 import com.sbdev.project.wishvault.api.config.appModule
+import com.sbdev.project.wishvault.api.jobs.SweepLauncher
 import com.sbdev.project.wishvault.api.plugins.FIREBASE_AUTH
 import com.sbdev.project.wishvault.api.plugins.configureAuthentication
 import com.sbdev.project.wishvault.api.plugins.configureCallLogging
@@ -10,6 +12,7 @@ import com.sbdev.project.wishvault.api.plugins.configureSerialization
 import com.sbdev.project.wishvault.api.plugins.configureStatusPages
 import com.sbdev.project.wishvault.api.plugins.userRateLimited
 import com.sbdev.project.wishvault.api.routes.healthRoutes
+import com.sbdev.project.wishvault.api.routes.jobRoutes
 import com.sbdev.project.wishvault.api.routes.syncRoutes
 import com.sbdev.project.wishvault.api.routes.userRoutes
 import io.ktor.server.application.Application
@@ -50,6 +53,7 @@ fun Application.module(vararg dependencies: Module) {
 
     routing {
         healthRoutes(get(), getKoin().getOrNull<AppConfig>()?.version)
+        jobRoutes(getKoin().getOrNull<CronConfig>(), getKoin().getOrNull<SweepLauncher>())
         authenticate(FIREBASE_AUTH) {
             userRateLimited {
                 route("/api/v1") {

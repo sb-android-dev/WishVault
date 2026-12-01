@@ -21,6 +21,7 @@ All settings come from environment variables:
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | yes* | The Firebase service-account key (the JSON itself, minified); used to verify sign-in tokens |
 | `GOOGLE_APPLICATION_CREDENTIALS` | yes* | Alternative for local runs: path to the key file |
 | `FIREBASE_PROJECT_ID` | no | If set, the key must belong to this project (`my-wishlist-b049f`) |
+| `CRON_SECRET` | no | Secret the scheduled sweep sends as `X-Cron-Secret` (32+ characters, e.g. `openssl rand -hex 32`); unset turns `/internal/jobs/*` off |
 | `BEHIND_PROXY` | no | `true` on hosts with a load balancer: the last `X-Forwarded-For` hop becomes the client IP for rate limiting |
 
 \* One of the two is required. Never commit the key; `.gitignore` covers `*-firebase-adminsdk-*.json`.
@@ -70,6 +71,9 @@ One-time setup:
 3. GitHub repo → Settings → Secrets and variables → Actions: secret `RENDER_DEPLOY_HOOK_URL`
    (Render service → Settings → Deploy Hook) and variable `BACKEND_URL` (`https://<name>.onrender.com`).
    Until `BACKEND_URL` is set, the deploy job is skipped.
+4. Price sweep: generate a secret (`openssl rand -hex 32`), set it as `CRON_SECRET` on Render and
+   as the `CRON_SECRET` repository secret. `.github/workflows/sweep.yml` then triggers a sweep once
+   a day (change its cron line to run more often); until `BACKEND_URL` is set it is skipped.
 
 Free Render instances sleep after 15 minutes without traffic; the next request waits about a
 minute while the instance (and then Neon) wakes up.
@@ -88,6 +92,7 @@ minute while the instance (and then Neon) wakes up.
 | `DELETE` | `/api/v1/lists/{id}`, `/categories/{id}`, `/items/{id}` | Soft delete (`?deletedAt=` millis, default now); deleting a list deletes its items |
 | `GET` | `/api/v1/changes?since={cursor}&limit={n}` | Everything changed after the cursor, tombstones included |
 | `GET` | `/api/v1/items/{id}/history` | Price points, oldest first |
+| `POST` | `/internal/jobs/price-sweep` | Start a price sweep in the background: `202` at once. Needs `X-Cron-Secret` and an `Idempotency-Key`; `404` when `CRON_SECRET` is unset |
 
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and
