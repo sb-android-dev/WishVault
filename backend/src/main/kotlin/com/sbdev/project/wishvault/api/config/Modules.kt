@@ -14,6 +14,7 @@ import com.sbdev.project.wishvault.api.jobs.JobRunRepository
 import com.sbdev.project.wishvault.api.jobs.LoggingSweepResults
 import com.sbdev.project.wishvault.api.jobs.PriceSweep
 import com.sbdev.project.wishvault.api.jobs.ProductPriceFetcher
+import com.sbdev.project.wishvault.api.jobs.StoreBackoff
 import com.sbdev.project.wishvault.api.jobs.SweepLauncher
 import com.sbdev.project.wishvault.api.jobs.SweepRepository
 import com.sbdev.project.wishvault.api.jobs.SweepResults
@@ -72,7 +73,8 @@ fun appModule(config: AppConfig) = module {
         single { SweepRepository(get()) }
         single<ProductPriceFetcher> { HttpProductPriceFetcher() }
         single<SweepResults> { LoggingSweepResults() }
-        single<PriceSweep> { DatabasePriceSweep(get(), get(), get(), get(), config.sweep) }
+        single { StoreBackoff(config.sweep.storeBackoff, config.sweep.maxStoreBackoff) }
+        single<PriceSweep> { DatabasePriceSweep(get(), get(), get(), get(), config.sweep, get()) }
         single { SweepLauncher(get(), get(JOBS_SCOPE)) }
     }
 

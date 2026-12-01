@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
+import java.util.Collections
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,6 +43,16 @@ class HttpProductPriceFetcherTest {
         page("/p/1", body = productHtml(), check = { userAgent = it.requestHeaders.getFirst("User-Agent") })
         assertEquals(FetchResult.Found(1299.0, "INR"), fetcher.fetch("$base/p/1"))
         assertEquals(true, userAgent?.contains("Mobile Safari"))
+    }
+
+    @Test
+    fun `each request presents the next User-Agent`() = runBlocking {
+        val seen = Collections.synchronizedList(mutableListOf<String>())
+        page("/ua", body = productHtml(), check = { seen += it.requestHeaders.getFirst("User-Agent") })
+        val rotating = HttpProductPriceFetcher(listOf("agent-a", "agent-b"))
+        repeat(3) { rotating.fetch("$base/ua") }
+        assertEquals(listOf("agent-a", "agent-b", "agent-a"), seen)
+        assertEquals(5, HttpProductPriceFetcher.BROWSER_USER_AGENTS.toSet().size)
     }
 
     @Test

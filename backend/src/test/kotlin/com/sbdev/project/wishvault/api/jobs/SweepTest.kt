@@ -21,6 +21,7 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,7 +29,11 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
 
 /**
@@ -58,11 +63,12 @@ class SweepTest {
     private val recorded = Collections.synchronizedList(mutableListOf<Pair<List<Uuid>, FetchResult>>())
     private var results = SweepResults { items, result, _ -> recorded += items.map { it.id } to result }
 
+    private val backoff = StoreBackoff(initial = 10.minutes, max = 2.hours, now = { clock })
     private val jobRuns get() = JobRunRepository(db, abandonedAfter = 3.hours)
     private val sweeps get() = SweepRepository(db)
 
-    private fun sweep(config: SweepConfig = SweepConfig(pauseBetweenFetches = Duration.ZERO)) =
-        DatabasePriceSweep(jobRuns, sweeps, fetcher, results, config) { clock }
+    private fun sweep(config: SweepConfig = SweepConfig(pause = Duration.ZERO..Duration.ZERO)) =
+        DatabasePriceSweep(jobRuns, sweeps, fetcher, results, config, backoff, now = { clock })
 
     @BeforeTest
     fun clean() = transaction(db) {
@@ -225,7 +231,7 @@ class SweepTest {
         val b1 = item(b, url = "https://www.amazon.in/dp/SHARED", hash = "shared")
         val a2 = item(a, url = "https://www.flipkart.com/p/itm1", hash = "other")
 
-        sweep(SweepConfig(batchSize = 1, pauseBetweenFetches = Duration.ZERO)).run("sweep-1-1")
+        sweep(SweepConfig(batchSize = 1, pause = Duration.ZERO..Duration.ZERO)).run("sweep-1-1")
 
         assertEquals(listOf("https://www.amazon.in/dp/SHARED", "https://www.flipkart.com/p/itm1"), fetches.sorted())
         assertEquals(setOf(a1, b1, a2), recorded.flatMap { it.first }.toSet())
@@ -304,7 +310,7 @@ class SweepTest {
     fun `stops at the per-run cap, the rest waits for the next run`() = runBlocking {
         val uid = user()
         repeat(5) { item(uid) }
-        sweep(SweepConfig(batchSize = 2, maxItemsPerRun = 3, pauseBetweenFetches = Duration.ZERO)).run("capped")
+        sweep(SweepConfig(batchSize = 2, maxItemsPerRun = 3, pause = Duration.ZERO..Duration.ZERO)).run("capped")
         assertEquals(3, jobRow("capped")[JobRuns.itemsProcessed])
         assertEquals(3, fetches.size)
 
@@ -319,6 +325,156 @@ class SweepTest {
         sweep().run("once")
         assertEquals(1, fetches.size)
         assertEquals(1, recorded.size)
+    }
+
+    // Politeness (5.4)
+
+    private fun failuresOf(id: Uuid): Pair<Int, OffsetDateTime?> = transaction(db) {
+        val row = WishlistItems.selectAll().where { WishlistItems.id eq id }.single()
+        row[WishlistItems.checkFailures] to row[WishlistItems.nextCheckAt]
+    }
+
+    private val noPause = Duration.ZERO..Duration.ZERO
+
+    @Test
+    fun `at most three pages load at once`() = runBlocking {
+        val uid = user()
+        repeat(9) { item(uid, url = "https://shop$it.example/p", hash = "p$it") }
+        val inFlight = AtomicInteger()
+        var most = 0
+        fetchResult = { _ -> FetchResult.NoPrice }
+        val slow = ProductPriceFetcher { url ->
+            val now = inFlight.incrementAndGet()
+            synchronized(this@SweepTest) { most = maxOf(most, now) }
+            kotlinx.coroutines.delay(50)
+            inFlight.decrementAndGet()
+            fetches += url
+            FetchResult.NoPrice
+        }
+        DatabasePriceSweep(jobRuns, sweeps, slow, results, SweepConfig(pause = noPause), backoff, now = { clock }).run("parallel")
+        assertEquals(9, fetches.size)
+        assertEquals(3, most)
+    }
+
+    @Test
+    fun `waits a pause from the configured range before each request but the first`() = runBlocking {
+        val uid = user()
+        repeat(4) { item(uid, url = "https://shop$it.example/p", hash = "p$it") }
+        val started = System.nanoTime()
+        sweep(SweepConfig(concurrency = 1, pause = 60.milliseconds..80.milliseconds)).run("paced")
+        val elapsed = (System.nanoTime() - started).nanoseconds
+        assertEquals(4, fetches.size)
+        assertTrue(elapsed >= 180.milliseconds, "three pauses of at least 60 ms, took $elapsed")
+    }
+
+    @Test
+    fun `a store that blocks is left alone and its items go back in line`() = runBlocking {
+        val uid = user()
+        val amazon = (1..3).map { item(uid, url = "https://www.amazon.in/dp/B$it", hash = "a$it", lastChecked = now.minusHours(40 - it.toLong())) }
+        val flipkart = item(uid, url = "https://www.flipkart.com/p/itm1", hash = "f1", lastChecked = now.minusHours(30))
+        fetchResult = { url -> if ("amazon" in url) FetchResult.Blocked else FetchResult.Found(499.0, "INR") }
+
+        sweep(SweepConfig(concurrency = 1, pause = noPause)).run("blocked")
+
+        // One request to Amazon, then it's left alone; Flipkart is still checked.
+        assertEquals(listOf("https://www.amazon.in/dp/B1", "https://www.flipkart.com/p/itm1"), fetches.toList())
+        assertEquals(setOf(amazon[0], flipkart), recorded.flatMap { it.first }.toSet())
+        assertEquals(1, failuresOf(amazon[0]).first)
+        // The skipped ones keep their old place in line, untouched by failures.
+        assertEquals(now.minusHours(38).toInstant(), lastChecked(amazon[1])?.toInstant())
+        assertEquals(now.minusHours(37).toInstant(), lastChecked(amazon[2])?.toInstant())
+        assertEquals(0 to null, failuresOf(amazon[1]))
+        assertEquals(JobStatus.COMPLETED, jobRuns.status("blocked"))
+
+        // Still backing off: nothing is requested from Amazon.
+        sweep(SweepConfig(concurrency = 1, pause = noPause)).run("still-blocked")
+        assertEquals(2, fetches.size)
+
+        // After the backoff, it's tried again; a good page ends the backoff.
+        clock = clock.plusSeconds(11 * 60)
+        fetchResult = { FetchResult.Found(999.0, "INR") }
+        sweep(SweepConfig(concurrency = 1, pause = noPause)).run("recovered")
+        assertEquals(setOf("https://www.amazon.in/dp/B2", "https://www.amazon.in/dp/B3"), fetches.drop(2).toSet())
+    }
+
+    @Test
+    fun `a failing link is held back longer each time, and a good check resets it`() = runBlocking {
+        val uid = user()
+        val dead = item(uid, url = "https://shop.example/gone", hash = "gone")
+        fetchResult = { FetchResult.Failed("HTTP 404") }
+
+        sweep().run("f1")
+        assertEquals(1 to now.plusHours(20).toInstant(), failuresOf(dead).let { it.first to it.second?.toInstant() })
+
+        clock = clock.plusSeconds(21 * 3600)
+        sweep().run("f2")
+        assertEquals(2 to now.plusHours(40).toInstant(), failuresOf(dead).let { it.first to it.second?.toInstant() })
+
+        // Due by last_checked_at, but held back.
+        clock = clock.plusSeconds(21 * 3600)
+        sweep().run("f3")
+        assertEquals(2, fetches.size)
+
+        clock = clock.plusSeconds(20 * 3600)
+        fetchResult = { FetchResult.NoPrice }
+        sweep().run("f4")
+        assertEquals(3, fetches.size)
+        assertEquals(0 to null, failuresOf(dead))
+    }
+
+    @Test
+    fun `hold-back doubles up to the cap`() {
+        val h = 20.hours
+        assertEquals(20.hours, SweepRepository.holdBack(1, h, 30.days))
+        assertEquals(40.hours, SweepRepository.holdBack(2, h, 30.days))
+        assertEquals(160.hours, SweepRepository.holdBack(4, h, 30.days))
+        assertEquals(30.days, SweepRepository.holdBack(10, h, 30.days))
+        assertEquals(30.days, SweepRepository.holdBack(500, h, 30.days))
+    }
+
+    @Test
+    fun `failure bookkeeping isn't a change devices sync`() = runBlocking {
+        val uid = user()
+        val id = item(uid)
+        val before = changeSeq(id)
+        fetchResult = { FetchResult.Blocked }
+        sweep().run("quiet")
+        assertEquals(1, failuresOf(id).first)
+        assertEquals(before, changeSeq(id))
+    }
+
+    @Test
+    fun `store backoff doubles per block in a row, up to the cap`() {
+        var t = Instant.parse("2026-12-01T00:00:00Z")
+        val b = StoreBackoff(initial = 10.minutes, max = 30.minutes, now = { t })
+        b.blocked("amazon.in")
+        assertTrue(b.isBackingOff("amazon.in"))
+        assertEquals(false, b.isBackingOff("flipkart.com"))
+        t = t.plusSeconds(10 * 60)
+        assertEquals(false, b.isBackingOff("amazon.in"))
+
+        b.blocked("amazon.in") // second in a row: 20 minutes
+        t = t.plusSeconds(19 * 60)
+        assertTrue(b.isBackingOff("amazon.in"))
+        t = t.plusSeconds(60)
+        b.blocked("amazon.in") // third: 40, capped at 30
+        t = t.plusSeconds(30 * 60)
+        assertEquals(false, b.isBackingOff("amazon.in"))
+
+        b.succeeded("amazon.in")
+        b.blocked("amazon.in") // back to 10 minutes
+        t = t.plusSeconds(10 * 60)
+        assertEquals(false, b.isBackingOff("amazon.in"))
+    }
+
+    @Test
+    fun `a store is the registrable domain of a link`() {
+        assertEquals("amazon.in", StoreBackoff.storeOf("https://www.amazon.in/dp/B0"))
+        assertEquals("amazon.in", StoreBackoff.storeOf("https://m.amazon.in/dp/B0"))
+        assertEquals("flipkart.com", StoreBackoff.storeOf("https://dl.flipkart.com/s/x"))
+        assertEquals("amazon.co.uk", StoreBackoff.storeOf("https://www.amazon.co.uk/dp/B0"))
+        assertEquals("myntra.com", StoreBackoff.storeOf("https://myntra.com/p"))
+        assertEquals(null, StoreBackoff.storeOf("not a url"))
     }
 
     @Test

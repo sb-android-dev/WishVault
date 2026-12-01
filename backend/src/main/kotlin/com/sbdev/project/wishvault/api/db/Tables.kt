@@ -77,6 +77,10 @@ object WishlistItems : SyncedTable("wishlist_items") {
     val targetDate = timestampWithTimeZone("target_date").nullable()
     val contentHash = varchar("content_hash", 64).nullable()
     val lastCheckedAt = timestampWithTimeZone("last_checked_at").nullable()
+    /** Failed sweep checks in a row (V4); bookkeeping, not synced. */
+    val checkFailures = integer("check_failures").default(0)
+    /** The sweep leaves the item alone until then (V4); bookkeeping, not synced. */
+    val nextCheckAt = timestampWithTimeZone("next_check_at").nullable()
 }
 
 /** Values of [WishlistItems.status]. */

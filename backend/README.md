@@ -103,6 +103,13 @@ running after 3 hours, may run again). It claims due items 25 at a time with
 in the change feed), and loads each product page once however many items track it. At most 2,000
 items per run; the rest wait for the next one.
 
+It is polite to shops: at most 3 pages load at once, each after a random 1.5–4 s pause, with a
+rotating browser `User-Agent`. A store that answers with a bot check (or 403/429/503) is left
+alone for 10 minutes, doubling per block in a row up to 2 hours; its skipped items keep their
+place in line for the next sweep. A link that fails (`check_failures`) is held back
+(`next_check_at`) for the recheck interval × 2^(failures − 1), at most 30 days; a readable page
+resets it.
+
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and
 `503` means the token couldn't be checked right now (don't sign the user out).

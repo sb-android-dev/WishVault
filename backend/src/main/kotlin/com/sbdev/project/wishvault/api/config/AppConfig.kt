@@ -4,7 +4,10 @@ import java.io.File
 import java.net.URI
 import java.net.URLDecoder
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** Server settings, read from environment variables so nothing secret lives in the repo. */
@@ -105,8 +108,15 @@ data class SweepConfig(
     val batchSize: Int = 25,
     /** Upper bound per run, so one sweep can't run for hours. */
     val maxItemsPerRun: Int = 2_000,
-    /** Pause between two product-page requests. */
-    val pauseBetweenFetches: Duration = 2.seconds,
+    /** Product pages loading at the same time. */
+    val concurrency: Int = 3,
+    /** Random pause before each page request, so requests don't arrive in a steady beat. */
+    val pause: ClosedRange<Duration> = 1500.milliseconds..4.seconds,
+    /** How long a store is left alone after a bot check; doubles for each block in a row. */
+    val storeBackoff: Duration = 10.minutes,
+    val maxStoreBackoff: Duration = 2.hours,
+    /** Longest a failing link is held back (see SweepRepository.recordCheck). */
+    val maxHoldBack: Duration = 30.days,
     /** A run still marked running after this long is taken to have died; its key may run again. */
     val abandonedAfter: Duration = 3.hours,
 ) {
