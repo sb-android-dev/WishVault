@@ -22,6 +22,7 @@ All settings come from environment variables:
 | `GOOGLE_APPLICATION_CREDENTIALS` | yes* | Alternative for local runs: path to the key file |
 | `FIREBASE_PROJECT_ID` | no | If set, the key must belong to this project (`my-wishlist-b049f`) |
 | `CRON_SECRET` | no | Secret the scheduled sweep sends as `X-Cron-Secret` (32+ characters, e.g. `openssl rand -hex 32`); unset turns `/internal/jobs/*` off |
+| `PRICE_RECHECK_HOURS` | no | Default 20: the sweep checks an item again once this many hours passed. Keep it a little under the sweep workflow's interval (daily now) |
 | `BEHIND_PROXY` | no | `true` on hosts with a load balancer: the last `X-Forwarded-For` hop becomes the client IP for rate limiting |
 
 \* One of the two is required. Never commit the key; `.gitignore` covers `*-firebase-adminsdk-*.json`.
@@ -93,6 +94,14 @@ minute while the instance (and then Neon) wakes up.
 | `GET` | `/api/v1/changes?since={cursor}&limit={n}` | Everything changed after the cursor, tombstones included |
 | `GET` | `/api/v1/items/{id}/history` | Price points, oldest first |
 | `POST` | `/internal/jobs/price-sweep` | Start a price sweep in the background: `202` at once. Needs `X-Cron-Secret` and an `Idempotency-Key`; `404` when `CRON_SECRET` is unset |
+
+### Price sweep
+
+A sweep runs at most once per `Idempotency-Key` (`job_runs`; a failed run, or one still marked
+running after 3 hours, may run again). It claims due items 25 at a time with
+`FOR UPDATE SKIP LOCKED`, stamps `last_checked_at` (bookkeeping only: it doesn't put the item back
+in the change feed), and loads each product page once however many items track it. At most 2,000
+items per run; the rest wait for the next one.
 
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and

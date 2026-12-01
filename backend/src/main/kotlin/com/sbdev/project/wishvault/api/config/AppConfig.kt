@@ -3,6 +3,9 @@ package com.sbdev.project.wishvault.api.config
 import java.io.File
 import java.net.URI
 import java.net.URLDecoder
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 /** Server settings, read from environment variables so nothing secret lives in the repo. */
 data class AppConfig(
@@ -16,6 +19,7 @@ data class AppConfig(
     val version: String? = null,
     /** Secret of the scheduled jobs endpoint; null disables it (see CronConfig). */
     val cron: CronConfig? = null,
+    val sweep: SweepConfig = SweepConfig(),
 ) {
     companion object {
         const val DEFAULT_PORT = 8080
@@ -35,6 +39,7 @@ data class AppConfig(
                 behindProxy = env["BEHIND_PROXY"].toBoolean(),
                 version = env["APP_VERSION"]?.takeIf { it.isNotBlank() },
                 cron = CronConfig.fromEnv(env),
+                sweep = SweepConfig.fromEnv(env),
             )
         }
     }
@@ -85,6 +90,36 @@ class CronConfig(val secret: String) {
 
         fun fromEnv(env: Map<String, String>): CronConfig? =
             env["CRON_SECRET"]?.trim()?.takeIf { it.isNotEmpty() }?.let(::CronConfig)
+    }
+}
+
+/** How the price sweep paces itself. */
+data class SweepConfig(
+    /**
+     * An item is checked again once this long has passed since its last check. Keep it a little
+     * under the interval of the sweep workflow (.github/workflows/sweep.yml, now daily), so a
+     * late-starting run still checks everything; lower it when the workflow runs more often.
+     */
+    val recheckAfter: Duration = DEFAULT_RECHECK_HOURS.hours,
+    /** Items claimed per database round trip. */
+    val batchSize: Int = 25,
+    /** Upper bound per run, so one sweep can't run for hours. */
+    val maxItemsPerRun: Int = 2_000,
+    /** Pause between two product-page requests. */
+    val pauseBetweenFetches: Duration = 2.seconds,
+    /** A run still marked running after this long is taken to have died; its key may run again. */
+    val abandonedAfter: Duration = 3.hours,
+) {
+    companion object {
+        const val DEFAULT_RECHECK_HOURS = 20
+
+        /** `PRICE_RECHECK_HOURS` (whole hours, at least 1) overrides [recheckAfter]. */
+        fun fromEnv(env: Map<String, String>): SweepConfig {
+            val hours = env["PRICE_RECHECK_HOURS"]?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                requireNotNull(it.toIntOrNull()?.takeIf { h -> h >= 1 }) { "PRICE_RECHECK_HOURS must be a whole number of hours, at least 1" }
+            }
+            return SweepConfig(recheckAfter = (hours ?: DEFAULT_RECHECK_HOURS).hours)
+        }
     }
 }
 

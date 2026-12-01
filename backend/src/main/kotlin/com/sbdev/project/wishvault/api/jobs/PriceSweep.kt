@@ -12,21 +12,11 @@ fun interface PriceSweep {
     suspend fun run(runKey: String)
 }
 
-/** Stand-in until the real sweep exists (plan 5.3): only records that the trigger arrived. */
-class PendingPriceSweep : PriceSweep {
-    override suspend fun run(runKey: String) {
-        log.info("Price sweep {} requested; the sweep itself isn't implemented yet", runKey)
-    }
-
-    private companion object {
-        val log = LoggerFactory.getLogger(PendingPriceSweep::class.java)
-    }
-}
-
 /**
  * Runs [sweep] in the background, so the trigger's HTTP request returns at once and a long sweep
- * (or a cold start) never trips the cron's timeout. At most one sweep runs per server process; the
- * database gate across processes and retries comes with the sweep (plan 5.3).
+ * (or a cold start) never trips the cron's timeout. At most one sweep runs per server process;
+ * across processes and retries, the `job_runs` gate and `SKIP LOCKED` claims keep sweeps apart
+ * (see DatabasePriceSweep).
  */
 class SweepLauncher(
     private val sweep: PriceSweep,

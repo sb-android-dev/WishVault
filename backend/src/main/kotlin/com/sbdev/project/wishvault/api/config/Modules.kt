@@ -8,9 +8,15 @@ import com.sbdev.project.wishvault.api.auth.FirebaseTokenVerifier
 import com.sbdev.project.wishvault.api.auth.IdentityProvider
 import com.sbdev.project.wishvault.api.auth.TokenVerifier
 import com.sbdev.project.wishvault.api.auth.UserProvisioner
-import com.sbdev.project.wishvault.api.jobs.PendingPriceSweep
+import com.sbdev.project.wishvault.api.jobs.DatabasePriceSweep
+import com.sbdev.project.wishvault.api.jobs.HttpProductPriceFetcher
+import com.sbdev.project.wishvault.api.jobs.JobRunRepository
+import com.sbdev.project.wishvault.api.jobs.LoggingSweepResults
 import com.sbdev.project.wishvault.api.jobs.PriceSweep
+import com.sbdev.project.wishvault.api.jobs.ProductPriceFetcher
 import com.sbdev.project.wishvault.api.jobs.SweepLauncher
+import com.sbdev.project.wishvault.api.jobs.SweepRepository
+import com.sbdev.project.wishvault.api.jobs.SweepResults
 import com.sbdev.project.wishvault.api.plugins.ProtectionConfig
 import com.sbdev.project.wishvault.api.repository.DeviceRepository
 import com.sbdev.project.wishvault.api.repository.ExposedUserRepository
@@ -62,7 +68,11 @@ fun appModule(config: AppConfig) = module {
         single { cron }
         single<CoroutineScope>(JOBS_SCOPE) { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
             .onClose { it?.cancel() }
-        single<PriceSweep> { PendingPriceSweep() }
+        single { JobRunRepository(get(), config.sweep.abandonedAfter) }
+        single { SweepRepository(get()) }
+        single<ProductPriceFetcher> { HttpProductPriceFetcher() }
+        single<SweepResults> { LoggingSweepResults() }
+        single<PriceSweep> { DatabasePriceSweep(get(), get(), get(), get(), config.sweep) }
         single { SweepLauncher(get(), get(JOBS_SCOPE)) }
     }
 
