@@ -128,6 +128,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.jsoup)
+    implementation("com.sbdev.project.wishvault:product-parsing")
     implementation(libs.okhttp)
 
     // Unit tests

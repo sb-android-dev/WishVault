@@ -168,6 +168,7 @@ class SyncApiTest {
         assertTrue(saved.isPurchased)
         assertEquals(T0 + 86_400_000, saved.targetDate)
         assertNull(saved.lastCheckedAt)
+        assertEquals(false, saved.checkBlocked)
     }
 
     @Test

@@ -308,6 +308,7 @@ private fun ResultRow.toItemDto() = ItemDto(
     purchasedAt = this[WishlistItems.purchasedAt]?.toMillis(),
     targetDate = this[WishlistItems.targetDate]?.toMillis(),
     lastCheckedAt = this[WishlistItems.lastCheckedAt]?.toMillis(),
+    checkBlocked = this[WishlistItems.checkBlocked],
     createdAt = this[WishlistItems.createdAt].toMillis(),
     updatedAt = this[WishlistItems.updatedAt].toMillis(),
     deletedAt = this[WishlistItems.deletedAt]?.toMillis(),

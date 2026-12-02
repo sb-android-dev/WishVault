@@ -3,6 +3,11 @@
 Ktor server the WishVault app syncs with. Separate Gradle build from the Android app; run
 commands from this folder.
 
+Product-page parsing (link normalization, price and page parsing, price-change rules) lives in
+`../product-parsing`, a plain Kotlin/JVM build that both the backend and the app include, so they
+read pages and compare prices the same way. Its tests: `./gradlew :product-parsing:test`. The
+Docker image is built from the repository root for this reason (`docker build -f backend/Dockerfile .`).
+
 ## Configuration
 
 All settings come from environment variables:
@@ -16,6 +21,8 @@ All settings come from environment variables:
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | yes* | The Firebase service-account key (the JSON itself, minified); used to verify sign-in tokens |
 | `GOOGLE_APPLICATION_CREDENTIALS` | yes* | Alternative for local runs: path to the key file |
 | `FIREBASE_PROJECT_ID` | no | If set, the key must belong to this project (`my-wishlist-b049f`) |
+| `CRON_SECRET` | no | Secret the scheduled sweep sends as `X-Cron-Secret` (32+ characters, e.g. `openssl rand -hex 32`); unset turns `/internal/jobs/*` off |
+| `PRICE_RECHECK_HOURS` | no | Default 20: the sweep checks an item again once this many hours passed. Keep it a little under the sweep workflow's interval (daily now) |
 | `BEHIND_PROXY` | no | `true` on hosts with a load balancer: the last `X-Forwarded-For` hop becomes the client IP for rate limiting |
 
 \* One of the two is required. Never commit the key; `.gitignore` covers `*-firebase-adminsdk-*.json`.
@@ -35,6 +42,7 @@ set -a; . ./.env.local; set +a; ./gradlew run
 
 ```sh
 ./gradlew test          # unit + database tests (downloads an embedded PostgreSQL, no Docker needed)
+./gradlew :product-parsing:test   # shared parser tests
 ./gradlew run           # start locally (needs DATABASE_URL)
 ./gradlew buildFatJar   # build/libs/wishvault-backend.jar
 ```
@@ -64,6 +72,9 @@ One-time setup:
 3. GitHub repo → Settings → Secrets and variables → Actions: secret `RENDER_DEPLOY_HOOK_URL`
    (Render service → Settings → Deploy Hook) and variable `BACKEND_URL` (`https://<name>.onrender.com`).
    Until `BACKEND_URL` is set, the deploy job is skipped.
+4. Price sweep: generate a secret (`openssl rand -hex 32`), set it as `CRON_SECRET` on Render and
+   as the `CRON_SECRET` repository secret. `.github/workflows/sweep.yml` then triggers a sweep once
+   a day (change its cron line to run more often); until `BACKEND_URL` is set it is skipped.
 
 Free Render instances sleep after 15 minutes without traffic; the next request waits about a
 minute while the instance (and then Neon) wakes up.
@@ -82,6 +93,35 @@ minute while the instance (and then Neon) wakes up.
 | `DELETE` | `/api/v1/lists/{id}`, `/categories/{id}`, `/items/{id}` | Soft delete (`?deletedAt=` millis, default now); deleting a list deletes its items |
 | `GET` | `/api/v1/changes?since={cursor}&limit={n}` | Everything changed after the cursor, tombstones included |
 | `GET` | `/api/v1/items/{id}/history` | Price points, oldest first |
+| `POST` | `/internal/jobs/price-sweep` | Start a price sweep in the background: `202` at once. Needs `X-Cron-Secret` and an `Idempotency-Key`; `404` when `CRON_SECRET` is unset |
+
+### Price sweep
+
+A sweep runs at most once per `Idempotency-Key` (`job_runs`; a failed run, or one still marked
+running after 3 hours, may run again). It claims due items 25 at a time with
+`FOR UPDATE SKIP LOCKED`, stamps `last_checked_at` (bookkeeping only: it doesn't put the item back
+in the change feed), and loads each product page once however many items track it. At most 2,000
+items per run; the rest wait for the next one.
+
+It is polite to shops: at most 3 pages load at once, each after a random 1.5–4 s pause, with a
+rotating browser `User-Agent`. A store that answers with a bot check (or 403/429/503) is left
+alone for 10 minutes, doubling per block in a row up to 2 hours; its skipped items keep their
+place in line for the next sweep. A link that fails (`check_failures`) is held back
+(`next_check_at`) for the recheck interval × 2^(failures − 1), at most 30 days; a readable page
+resets it.
+
+When a page shows a different price, the item gets it (`current_price`, `previous_price`, a
+`price_history` point; a synced change, so devices pull it). Prices in another currency than the
+item's, or below 10% of the current price (likely a misread), are ignored; a wish saved without a
+price takes the page's. A **drop** is pushed once per new price to the owner's devices as an FCM
+data-only, high-priority message in the app's `PriceDropMessage` format (`type=price_drop`, `uid`,
+`itemId`, `newPrice`, `oldPrice`, `currency`, `checkedAt`); the app saves it and shows the
+notification itself, even when closed. Tokens FCM reports as unregistered are deleted.
+
+Items the sweep can't read are handed to the phones: after two bot checks in a row the item's
+`checkBlocked` (synced, in `ItemDto`) turns on, and a readable page turns it off. While signed
+in, the app's on-device checker only checks such items and uploads what it finds as an ordinary
+item update (which appends `price_history`), so the server's history stays complete.
 
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and

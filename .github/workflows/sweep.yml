@@ -1,0 +1,67 @@
+# Starts the server-side price sweep (POST /internal/jobs/price-sweep).
+#
+# The server answers 202 at once and sweeps in the background, so this job only has to wake the
+# (possibly sleeping) instance and hand over the request.
+#
+# How often: the cron line below. Now once a day; to check more often, change only that line,
+# e.g. "30 */8 * * *" (every 8 hours) or "30 */6 * * *" (every 6 hours). Times are UTC, GitHub may
+# start scheduled runs a few minutes late, and schedules run from the default branch (master)
+# only. "Run workflow" in the Actions tab starts a sweep by hand.
+#
+# Repository settings needed (Settings → Secrets and variables → Actions):
+#   secret   CRON_SECRET   same value as the server's CRON_SECRET (at least 32 characters)
+#   variable BACKEND_URL   e.g. https://wishvault-api.onrender.com (shared with backend.yml)
+name: Price sweep
+
+on:
+  schedule:
+    - cron: "30 2 * * *" # daily at 02:30 UTC (08:00 IST)
+  workflow_dispatch:
+
+# Never two triggers at once; a queued one waits for the running one.
+concurrency:
+  group: price-sweep
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  trigger:
+    if: vars.BACKEND_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Start the sweep
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          # One key per run attempt: retries below reuse it, so the server sweeps at most once
+          # for them; "Re-run" in the Actions tab is a new attempt and sweeps again.
+          RUN_KEY: sweep-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "The CRON_SECRET repository secret is not set" >&2
+            exit 1
+          fi
+          # A free instance can take about a minute to wake up; retry until it answers.
+          for attempt in $(seq 1 8); do
+            status=$(curl -sS -o response.json -w '%{http_code}' --max-time 90 -X POST \
+              -H "X-Cron-Secret: ${CRON_SECRET}" \
+              -H "Idempotency-Key: ${RUN_KEY}" \
+              "${BACKEND_URL}/internal/jobs/price-sweep" || true)
+            case "$status" in
+              202)
+                echo "Accepted: $(cat response.json)"
+                exit 0
+                ;;
+              400|403|404)
+                # Not something a retry fixes: wrong secret, or CRON_SECRET unset on the server.
+                echo "Rejected with HTTP $status: $(cat response.json 2>/dev/null)" >&2
+                exit 1
+                ;;
+            esac
+            echo "Attempt $attempt: HTTP ${status:-none}; retrying in 20 s"
+            sleep 20
+          done
+          echo "The server did not accept the sweep" >&2
+          exit 1

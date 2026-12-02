@@ -1,9 +1,9 @@
 package com.sbdev.project.wishvault.data.linkresolve
 
+import com.sbdev.project.wishvault.product.url.ProductUrlNormalizer
+import com.sbdev.project.wishvault.product.url.Store
 import com.sbdev.project.wishvault.domain.url.LinkResolver
-import com.sbdev.project.wishvault.domain.url.ProductUrlNormalizer
 import com.sbdev.project.wishvault.domain.url.ResolveResult
-import com.sbdev.project.wishvault.domain.url.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl

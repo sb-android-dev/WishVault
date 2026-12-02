@@ -1,4 +1,4 @@
-package com.sbdev.project.wishvault.data.linkpreview
+package com.sbdev.project.wishvault.product.page
 
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals

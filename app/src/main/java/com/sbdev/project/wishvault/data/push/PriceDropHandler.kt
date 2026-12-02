@@ -70,7 +70,13 @@ class PriceDropHandler @Inject constructor(
             val item = db.itemDao.getByUuid(message.itemId) ?: return@withTransaction PriceDropOutcome.UNKNOWN_ITEM
             val id = item.id ?: return@withTransaction PriceDropOutcome.UNKNOWN_ITEM
             if (item.isPurchased) return@withTransaction PriceDropOutcome.PURCHASED
-            if ((item.lastCheckedAt ?: 0) >= message.checkedAt) return@withTransaction PriceDropOutcome.STALE
+            // Stale when a later check is already here, or this push was handled already (same check,
+            // drop still unread). A sync can bring this very check (same time) before its push
+            // arrives, e.g. after a night offline: that still deserves the alert.
+            val lastChecked = item.lastCheckedAt ?: 0
+            if (lastChecked > message.checkedAt || (lastChecked == message.checkedAt && item.hasUnreadDrop)) {
+                return@withTransaction PriceDropOutcome.STALE
+            }
 
             // The phone may already have the new price from a sync; then the push says what it was.
             val before = if (item.price > message.newPrice) item.price else message.oldPrice ?: item.price

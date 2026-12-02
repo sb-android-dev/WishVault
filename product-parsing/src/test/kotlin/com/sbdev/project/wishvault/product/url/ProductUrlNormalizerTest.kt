@@ -1,4 +1,4 @@
-package com.sbdev.project.wishvault.domain.url
+package com.sbdev.project.wishvault.product.url
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -113,15 +113,6 @@ class ProductUrlNormalizerTest {
             "https://www.amazon.in/dp/B0DK1HNNKH", "https://dl.flipkart.com/dl/x/p/itm1?pid=A",
             "https://www.flipkart.com/x/p/itm1", "https://example.com/s/abc", "", "not a url",
         ).forEach { assertEquals(it, false, ProductUrlNormalizer.isShortLink(it)) }
-    }
-
-    @Test
-    fun `link identity is pending for short links until resolved`() {
-        assertEquals(LinkIdentity.None, LinkIdentity.of("https://amzn.in/d/0iUWQg6V"))
-        assertEquals(true, LinkIdentity.of("https://amzn.in/d/0iUWQg6V").isPending)
-        assertEquals("https://amzn.in/d/0iUWQg6V", LinkIdentity.cleaned("https://amzn.in/d/0iUWQg6V?utm_source=x").normalizedUrl)
-        assertEquals("https://www.amazon.in/dp/B0DK1HNNKH", LinkIdentity.of("https://amazon.in/dp/B0DK1HNNKH").normalizedUrl)
-        assertEquals(LinkIdentity.None, LinkIdentity.of(""))
     }
 
     @Test

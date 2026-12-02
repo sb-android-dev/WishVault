@@ -97,6 +97,8 @@ class SyncMappersTest {
         assertEquals(80.0, entity.price, 0.0)
         assertEquals(80.0, entity.initialPrice, 0.0) // server had none
         assertEquals("SYNCED", entity.syncStatus)
+        assertEquals(false, entity.serverCheckBlocked)
+        assertTrue(dto().copy(checkBlocked = true).toEntity(local, 4, 6).serverCheckBlocked) // server decides
         assertEquals("", dto().toEntity(null, 1, 1).link)
     }
 

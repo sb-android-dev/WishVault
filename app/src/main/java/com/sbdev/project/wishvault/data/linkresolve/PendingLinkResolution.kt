@@ -1,9 +1,9 @@
 package com.sbdev.project.wishvault.data.linkresolve
 
+import com.sbdev.project.wishvault.product.url.ProductUrlNormalizer
 import com.sbdev.project.wishvault.domain.repository.WishItemRepository
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
 import com.sbdev.project.wishvault.domain.url.LinkResolver
-import com.sbdev.project.wishvault.domain.url.ProductUrlNormalizer
 import com.sbdev.project.wishvault.domain.url.ResolveResult
 
 /**

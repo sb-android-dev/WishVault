@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.domain.repository
 
+import com.sbdev.project.wishvault.product.price.PriceChange
 import android.net.Uri
 import com.sbdev.project.wishvault.domain.model.AppSettings
 import com.sbdev.project.wishvault.domain.model.Category
@@ -10,7 +11,6 @@ import com.sbdev.project.wishvault.domain.model.ThemeMode
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.Wishlist
 import com.sbdev.project.wishvault.domain.model.WishlistSummary
-import com.sbdev.project.wishvault.domain.pricecheck.PriceChange
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
 import kotlinx.coroutines.flow.Flow
 
@@ -43,7 +43,8 @@ interface WishItemRepository {
     suspend fun itemsNeedingLinkResolution(includeUnresolvedShortHashes: Boolean): List<Long>
 
     /** Unpurchased items with a product link that weren't price-checked since [checkedBefore], oldest first. */
-    suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItem>
+    /** @param onlyServerBlocked only items the server can't check itself (see `server_check_blocked`). */
+    suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int, onlyServerBlocked: Boolean = false): List<WishItem>
 
     /**
      * Applies a price check: on a change the price, previous price and history are updated; a drop

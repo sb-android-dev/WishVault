@@ -113,6 +113,8 @@ data class ItemDto(
     val targetDate: Long? = null,
     /** Last time the server checked the price; null if never. */
     val lastCheckedAt: Long? = null,
+    /** The server's checks keep being blocked: check this item on the phone (server-set only). */
+    val checkBlocked: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,

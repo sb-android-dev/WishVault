@@ -1,5 +1,8 @@
 package com.sbdev.project.wishvault.data.linkpreview
 
+import com.sbdev.project.wishvault.product.page.LinkPreview
+import com.sbdev.project.wishvault.product.page.PriceParser
+import com.sbdev.project.wishvault.product.page.ProductPageParser
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull

@@ -46,6 +46,11 @@ data class WishItemEntity(
     @ColumnInfo(name = "last_checked_at") val lastCheckedAt: Long?,
     /** [com.sbdev.project.wishvault.domain.model.SyncStatus] name. */
     @ColumnInfo(name = "sync_status") val syncStatus: String,
+    /**
+     * The server can't read this item's page (the shop blocks it), so the phone checks it
+     * itself while signed in. Comes from sync; v9.
+     */
+    @ColumnInfo(name = "server_check_blocked", defaultValue = "0") val serverCheckBlocked: Boolean = false,
 )
 
 @Entity(tableName = "category_items", indices = [Index(value = ["uuid"], unique = true)])

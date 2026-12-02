@@ -25,3 +25,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "WishVault"
 include(":app")
+
+// Product parsing shared with the backend (see product-parsing/settings.gradle.kts).
+includeBuild("product-parsing")

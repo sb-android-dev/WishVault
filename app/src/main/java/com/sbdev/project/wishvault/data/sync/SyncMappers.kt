@@ -142,5 +142,6 @@ internal fun ItemDto.toEntity(local: WishItemEntity?, listId: Long, categoryId: 
         isAlertDismissed = local?.isAlertDismissed ?: false,
         lastCheckedAt = listOfNotNull(local?.lastCheckedAt, lastCheckedAt).maxOrNull(),
         syncStatus = SyncStatus.SYNCED.name,
+        serverCheckBlocked = checkBlocked,
     )
 }
