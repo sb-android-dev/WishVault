@@ -10,3 +10,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "wishvault-backend"
+
+// Product parsing shared with the Android app (see ../product-parsing/settings.gradle.kts).
+includeBuild("../product-parsing")

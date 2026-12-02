@@ -108,6 +108,11 @@ data class ItemDto(
     val targetDate: Long? = null,
     /** Last time the server checked the price; null if never. */
     val lastCheckedAt: Long? = null,
+    /**
+     * The server's checks keep being blocked by the shop: the app should check this item on the
+     * device and upload what it finds. Set by the server only; ignored in uploads.
+     */
+    val checkBlocked: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,

@@ -1,0 +1,23 @@
+# Build context is the repository root (the backend needs ../product-parsing). BuildKit reads this
+# file because it sits next to the Dockerfile. Send only what the image build needs, secret-free.
+*
+!backend/
+!product-parsing/
+
+**/build/
+**/.gradle/
+**/.kotlin/
+**/.idea/
+**/out/
+**/*.iml
+
+**/.env
+**/.env.*
+**/*.env
+**/.neon/
+**/service-account*.json
+**/*-firebase-adminsdk-*.json
+
+backend/Dockerfile
+backend/Dockerfile.dockerignore
+backend/README.md

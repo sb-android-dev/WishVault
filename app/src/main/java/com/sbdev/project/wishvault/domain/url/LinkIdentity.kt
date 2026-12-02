@@ -1,5 +1,7 @@
 package com.sbdev.project.wishvault.domain.url
 
+import com.sbdev.project.wishvault.product.url.ProductUrlNormalizer
+
 /**
  * The product identity stored on an item: cleaned link + dedupe hash.
  * Both null means "no identity": no link, an unusable link, or a short link still waiting to be

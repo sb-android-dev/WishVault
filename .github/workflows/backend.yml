@@ -1,5 +1,5 @@
 # Backend CI/CD.
-#   Every push / PR touching backend/: run the tests, then build the Docker image.
+#   Every push / PR touching backend/ or product-parsing/ (shared with the app): run the tests, then build the Docker image.
 #   Every push (not PRs) also publishes the image to GHCR, tagged with the commit and the branch
 #   (e.g. :feature-phase-3-backend), so any branch can be tried on the host by hand.
 #   Push to master: additionally tags :latest, deploys the commit to Render, and waits until
@@ -14,10 +14,12 @@ on:
   push:
     paths:
       - "backend/**"
+      - "product-parsing/**"
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "product-parsing/**"
       - ".github/workflows/backend.yml"
   workflow_dispatch:
 
@@ -47,12 +49,15 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6.4.1
       # Includes the database tests: they start an embedded PostgreSQL, no service container needed.
-      - run: ./gradlew test --no-daemon
+      # :product-parsing:test runs the shared parser tests (an included build).
+      - run: ./gradlew test :product-parsing:test --no-daemon
       - if: failure()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: backend-test-reports
-          path: backend/build/reports/tests/test
+          path: |
+            backend/build/reports/tests/test
+            product-parsing/build/reports/tests/test
 
   image:
     needs: test
@@ -82,7 +87,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7.4.0
         with:
-          context: backend
+          context: .
+          file: backend/Dockerfile
           build-args: APP_VERSION=${{ github.sha }}
           push: ${{ env.PUBLISH == 'true' }}
           tags: ${{ steps.tags.outputs.list }}

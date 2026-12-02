@@ -47,6 +47,8 @@ dependencies {
 
     implementation(libs.firebase.admin)
 
+    implementation("com.sbdev.project.wishvault:product-parsing")
+
     runtimeOnly(libs.logback.classic)
 
     testImplementation(libs.kotlin.test.junit5)

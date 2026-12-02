@@ -1,5 +1,7 @@
 package com.sbdev.project.wishvault.data.linkpreview
 
+import com.sbdev.project.wishvault.product.page.LinkPreview
+import com.sbdev.project.wishvault.product.page.ProductPageParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
@@ -12,17 +14,6 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-
-data class LinkPreview(
-    val title: String,
-    val imageUrl: String,
-    val siteName: String,
-    val description: String,
-    /** Price shown on the page, if found. */
-    val price: Double? = null,
-    /** ISO 4217 code of [price], if known. */
-    val currency: String? = null,
-)
 
 /**
  * Tier 1 extractor: loads a product page over HTTP (OkHttp) and extracts title, image and price

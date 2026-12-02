@@ -3,6 +3,12 @@ package com.sbdev.project.wishvault.api.config
 import java.io.File
 import java.net.URI
 import java.net.URLDecoder
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** Server settings, read from environment variables so nothing secret lives in the repo. */
 data class AppConfig(
@@ -14,6 +20,9 @@ data class AppConfig(
     val behindProxy: Boolean = false,
     /** Build identifier (`APP_VERSION`, set by the Docker image); reported by `/health/live`. */
     val version: String? = null,
+    /** Secret of the scheduled jobs endpoint; null disables it (see CronConfig). */
+    val cron: CronConfig? = null,
+    val sweep: SweepConfig = SweepConfig(),
 ) {
     companion object {
         const val DEFAULT_PORT = 8080
@@ -32,6 +41,8 @@ data class AppConfig(
                 firebase = FirebaseConfig.fromEnv(env),
                 behindProxy = env["BEHIND_PROXY"].toBoolean(),
                 version = env["APP_VERSION"]?.takeIf { it.isNotBlank() },
+                cron = CronConfig.fromEnv(env),
+                sweep = SweepConfig.fromEnv(env),
             )
         }
     }
@@ -62,6 +73,62 @@ class FirebaseConfig(
                 }
                 ?: error("Set FIREBASE_SERVICE_ACCOUNT_JSON (or GOOGLE_APPLICATION_CREDENTIALS) to the Firebase service-account key")
             return FirebaseConfig(json, env["FIREBASE_PROJECT_ID"]?.takeIf { it.isNotBlank() })
+        }
+    }
+}
+
+/**
+ * Shared secret the scheduled workflow sends as `X-Cron-Secret` to start a price sweep
+ * (`CRON_SECRET`; the same value is a GitHub Actions secret). Unset means the jobs endpoint is off.
+ */
+class CronConfig(val secret: String) {
+    init {
+        require(secret.length >= MIN_LENGTH) { "CRON_SECRET must be at least $MIN_LENGTH characters" }
+    }
+
+    override fun toString() = "CronConfig(secret=***)"
+
+    companion object {
+        const val MIN_LENGTH = 32
+
+        fun fromEnv(env: Map<String, String>): CronConfig? =
+            env["CRON_SECRET"]?.trim()?.takeIf { it.isNotEmpty() }?.let(::CronConfig)
+    }
+}
+
+/** How the price sweep paces itself. */
+data class SweepConfig(
+    /**
+     * An item is checked again once this long has passed since its last check. Keep it a little
+     * under the interval of the sweep workflow (.github/workflows/sweep.yml, now daily), so a
+     * late-starting run still checks everything; lower it when the workflow runs more often.
+     */
+    val recheckAfter: Duration = DEFAULT_RECHECK_HOURS.hours,
+    /** Items claimed per database round trip. */
+    val batchSize: Int = 25,
+    /** Upper bound per run, so one sweep can't run for hours. */
+    val maxItemsPerRun: Int = 2_000,
+    /** Product pages loading at the same time. */
+    val concurrency: Int = 3,
+    /** Random pause before each page request, so requests don't arrive in a steady beat. */
+    val pause: ClosedRange<Duration> = 1500.milliseconds..4.seconds,
+    /** How long a store is left alone after a bot check; doubles for each block in a row. */
+    val storeBackoff: Duration = 10.minutes,
+    val maxStoreBackoff: Duration = 2.hours,
+    /** Longest a failing link is held back (see SweepRepository.recordCheck). */
+    val maxHoldBack: Duration = 30.days,
+    /** A run still marked running after this long is taken to have died; its key may run again. */
+    val abandonedAfter: Duration = 3.hours,
+) {
+    companion object {
+        const val DEFAULT_RECHECK_HOURS = 20
+
+        /** `PRICE_RECHECK_HOURS` (whole hours, at least 1) overrides [recheckAfter]. */
+        fun fromEnv(env: Map<String, String>): SweepConfig {
+            val hours = env["PRICE_RECHECK_HOURS"]?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                requireNotNull(it.toIntOrNull()?.takeIf { h -> h >= 1 }) { "PRICE_RECHECK_HOURS must be a whole number of hours, at least 1" }
+            }
+            return SweepConfig(recheckAfter = (hours ?: DEFAULT_RECHECK_HOURS).hours)
         }
     }
 }

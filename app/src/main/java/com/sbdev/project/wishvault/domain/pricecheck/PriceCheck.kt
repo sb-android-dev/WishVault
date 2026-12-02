@@ -1,35 +1,16 @@
 package com.sbdev.project.wishvault.domain.pricecheck
 
+import com.sbdev.project.wishvault.product.price.PagePrice
+import com.sbdev.project.wishvault.product.price.PriceChange
+import com.sbdev.project.wishvault.product.price.PriceCheckRules
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.repository.WishItemRepository
 import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 
-/** What a price check means for an item. */
-enum class PriceChange { DROPPED, INCREASED, UNCHANGED, NOT_FOUND }
-
-/** A price read from a product page; [currency] is an ISO 4217 code when known. */
-data class PagePrice(val amount: Double, val currency: String?)
-
 /** Reads the current price of a product page (the Tier 1 extractor in the app). */
 fun interface ProductPriceSource {
     suspend fun currentPrice(url: String): PagePrice?
-}
-
-object PriceCheckRules {
-    /** Prices are compared to the cent; tiny float noise isn't a change. */
-    fun evaluate(current: Double, observed: Double?): PriceChange = when {
-        observed == null -> PriceChange.NOT_FOUND
-        observed < current - EPSILON -> PriceChange.DROPPED
-        observed > current + EPSILON -> PriceChange.INCREASED
-        else -> PriceChange.UNCHANGED
-    }
-
-    /** A page price only counts if it's in the item's currency (or the page doesn't say). */
-    fun accepts(page: PagePrice, itemCurrency: String): Boolean =
-        page.currency == null || page.currency.equals(itemCurrency, ignoreCase = true)
-
-    private const val EPSILON = 0.005
 }
 
 /**
@@ -47,10 +28,16 @@ class PriceCheckRunner(
     /**
      * @param appCurrency used for items without their own currency.
      * @param force check every eligible item regardless of when it was last checked.
+     * @param onlyServerBlocked only items the server reports it can't check (signed in: the
+     *   server checks the rest and pushes drops).
      */
-    suspend fun run(appCurrency: String, force: Boolean = false): Summary {
+    suspend fun run(appCurrency: String, force: Boolean = false, onlyServerBlocked: Boolean = false): Summary {
         val time = now()
-        val due = items.itemsDueForPriceCheck(checkedBefore = if (force) time else time - MIN_INTERVAL_MS, limit = MAX_ITEMS_PER_RUN)
+        val due = items.itemsDueForPriceCheck(
+            checkedBefore = if (force) time else time - MIN_INTERVAL_MS,
+            limit = MAX_ITEMS_PER_RUN,
+            onlyServerBlocked = onlyServerBlocked,
+        )
         var dropped = 0
         var increased = 0
         var notFound = 0

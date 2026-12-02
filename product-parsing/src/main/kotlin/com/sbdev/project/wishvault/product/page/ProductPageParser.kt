@@ -1,4 +1,4 @@
-package com.sbdev.project.wishvault.data.linkpreview
+package com.sbdev.project.wishvault.product.page
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

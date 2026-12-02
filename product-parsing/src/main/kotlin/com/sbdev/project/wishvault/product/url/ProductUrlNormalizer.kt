@@ -1,4 +1,4 @@
-package com.sbdev.project.wishvault.domain.url
+package com.sbdev.project.wishvault.product.url
 
 import java.net.URI
 import java.net.URLDecoder

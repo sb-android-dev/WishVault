@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.data.linkpreview
 
+import com.sbdev.project.wishvault.product.page.LinkPreview
 import com.sbdev.project.wishvault.domain.StoreInfo
 import javax.inject.Inject
 import javax.inject.Singleton

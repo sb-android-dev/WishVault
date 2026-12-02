@@ -1,5 +1,7 @@
 package com.sbdev.project.wishvault.data
 
+import com.sbdev.project.wishvault.product.price.PriceChange
+import com.sbdev.project.wishvault.product.url.ProductUrlNormalizer
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -12,10 +14,8 @@ import com.sbdev.project.wishvault.data.repository.RoomWishItemRepository
 import com.sbdev.project.wishvault.data.repository.RoomWishlistRepository
 import com.sbdev.project.wishvault.domain.model.Category
 import com.sbdev.project.wishvault.domain.model.SyncStatus
-import com.sbdev.project.wishvault.domain.pricecheck.PriceChange
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
 import com.sbdev.project.wishvault.domain.url.LinkResolutionScheduler
-import com.sbdev.project.wishvault.domain.url.ProductUrlNormalizer
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.Wishlist
 import kotlinx.coroutines.flow.first
@@ -221,6 +221,11 @@ class RepositoryTest {
 
         assertEquals(listOf(never, old), items.itemsDueForPriceCheck(checkedBefore = 500, limit = 10).map { it.id })
         assertEquals(listOf(never), items.itemsDueForPriceCheck(checkedBefore = 500, limit = 1).map { it.id })
+
+        // Signed in: only what the server can't check itself.
+        assertEquals(emptyList<Long>(), items.itemsDueForPriceCheck(500, 10, onlyServerBlocked = true).map { it.id })
+        db.itemDao.update(db.itemDao.getEntity(old)!!.copy(serverCheckBlocked = true))
+        assertEquals(listOf(old), items.itemsDueForPriceCheck(500, 10, onlyServerBlocked = true).map { it.id })
     }
 
     @Test

@@ -1,4 +1,4 @@
-package com.sbdev.project.wishvault.data.linkpreview
+package com.sbdev.project.wishvault.product.page
 
 /** Parses prices found on product pages. Pure, so it is unit-testable. */
 object PriceParser {
