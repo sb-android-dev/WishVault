@@ -126,6 +126,27 @@ class PriceDropHandlerTest {
     }
 
     @Test
+    fun aSyncThatBroughtTheSameCheckFirstDoesNotSwallowTheAlert() = runTest {
+        // Offline overnight: the morning sync brings the server's new price and its check time
+        // before the push for that check is delivered.
+        val (id, uuid) = addItem(price = 800.0)
+        db.itemDao.setLastChecked(id, now + 60_000)
+        assertEquals(PriceDropOutcome.NOTIFIED, handler.handle(push(uuid, 800.0, oldPrice = 1000.0, checkedAt = now + 60_000)))
+        assertEquals(1000.0, shown.single().oldPrice, 0.0)
+        // Delivered twice: shown once.
+        assertEquals(PriceDropOutcome.STALE, handler.handle(push(uuid, 800.0, oldPrice = 1000.0, checkedAt = now + 60_000)))
+        assertEquals(1, shown.size)
+    }
+
+    @Test
+    fun aLaterCheckMakesAnOlderPushStale() = runTest {
+        val (id, uuid) = addItem(price = 900.0)
+        db.itemDao.setLastChecked(id, now + 120_000)
+        assertEquals(PriceDropOutcome.STALE, handler.handle(push(uuid, 800.0, oldPrice = 1000.0, checkedAt = now + 60_000)))
+        assertTrue(shown.isEmpty())
+    }
+
+    @Test
     fun noAlertForRisesUnknownOrBoughtItemsOrAnotherAccount() = runTest {
         val (id, uuid) = addItem(price = 1000.0)
         assertEquals(PriceDropOutcome.NOT_A_DROP, handler.handle(push(uuid, 1200.0)))

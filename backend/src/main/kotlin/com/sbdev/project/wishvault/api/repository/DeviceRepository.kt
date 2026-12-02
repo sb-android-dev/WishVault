@@ -5,6 +5,7 @@ import com.sbdev.project.wishvault.api.db.query
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -41,6 +42,11 @@ class DeviceRepository(
     /** Removes the caller's own token (on sign-out). Someone else's token is left alone. */
     suspend fun unregister(uid: String, token: String) = db.query {
         FcmTokens.deleteWhere { (FcmTokens.token eq token) and (userId eq uid) }
+    }
+
+    /** Forgets tokens FCM reported as gone, whoever they belong to. */
+    suspend fun removeTokens(tokens: Collection<String>) = db.query {
+        if (tokens.isNotEmpty()) FcmTokens.deleteWhere { FcmTokens.token inList tokens }
     }
 
     suspend fun tokensOf(uid: String): List<String> = db.query {

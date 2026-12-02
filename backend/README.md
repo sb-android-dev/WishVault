@@ -110,6 +110,14 @@ place in line for the next sweep. A link that fails (`check_failures`) is held b
 (`next_check_at`) for the recheck interval × 2^(failures − 1), at most 30 days; a readable page
 resets it.
 
+When a page shows a different price, the item gets it (`current_price`, `previous_price`, a
+`price_history` point; a synced change, so devices pull it). Prices in another currency than the
+item's, or below 10% of the current price (likely a misread), are ignored; a wish saved without a
+price takes the page's. A **drop** is pushed once per new price to the owner's devices as an FCM
+data-only, high-priority message in the app's `PriceDropMessage` format (`type=price_drop`, `uid`,
+`itemId`, `newPrice`, `oldPrice`, `currency`, `checkedAt`); the app saves it and shows the
+notification itself, even when closed. Tokens FCM reports as unregistered are deleted.
+
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and
 `503` means the token couldn't be checked right now (don't sign the user out).

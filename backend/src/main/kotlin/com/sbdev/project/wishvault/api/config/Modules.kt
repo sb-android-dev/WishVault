@@ -2,6 +2,7 @@ package com.sbdev.project.wishvault.api.config
 
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.messaging.FirebaseMessaging
 import com.sbdev.project.wishvault.api.auth.AccountDeletion
 import com.sbdev.project.wishvault.api.auth.FirebaseIdentityProvider
 import com.sbdev.project.wishvault.api.auth.FirebaseTokenVerifier
@@ -11,7 +12,12 @@ import com.sbdev.project.wishvault.api.auth.UserProvisioner
 import com.sbdev.project.wishvault.api.jobs.DatabasePriceSweep
 import com.sbdev.project.wishvault.api.jobs.HttpProductPriceFetcher
 import com.sbdev.project.wishvault.api.jobs.JobRunRepository
-import com.sbdev.project.wishvault.api.jobs.LoggingSweepResults
+import com.sbdev.project.wishvault.api.jobs.DisabledPushSender
+import com.sbdev.project.wishvault.api.jobs.FcmPushSender
+import com.sbdev.project.wishvault.api.jobs.PriceDropNotifier
+import com.sbdev.project.wishvault.api.jobs.PriceRecorder
+import com.sbdev.project.wishvault.api.jobs.PushSender
+import com.sbdev.project.wishvault.api.jobs.RecordingSweepResults
 import com.sbdev.project.wishvault.api.jobs.PriceSweep
 import com.sbdev.project.wishvault.api.jobs.ProductPriceFetcher
 import com.sbdev.project.wishvault.api.jobs.StoreBackoff
@@ -72,7 +78,12 @@ fun appModule(config: AppConfig) = module {
         single { JobRunRepository(get(), config.sweep.abandonedAfter) }
         single { SweepRepository(get()) }
         single<ProductPriceFetcher> { HttpProductPriceFetcher() }
-        single<SweepResults> { LoggingSweepResults() }
+        single { PriceRecorder(get()) }
+        single<PushSender> {
+            getOrNull<FirebaseApp>()?.let { FcmPushSender(FirebaseMessaging.getInstance(it)) } ?: DisabledPushSender()
+        }
+        single { PriceDropNotifier(get(), get()) }
+        single<SweepResults> { RecordingSweepResults(get(), get()) }
         single { StoreBackoff(config.sweep.storeBackoff, config.sweep.maxStoreBackoff) }
         single<PriceSweep> { DatabasePriceSweep(get(), get(), get(), get(), config.sweep, get()) }
         single { SweepLauncher(get(), get(JOBS_SCOPE)) }

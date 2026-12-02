@@ -1,6 +1,5 @@
 package com.sbdev.project.wishvault.api.jobs
 
-import com.sbdev.project.wishvault.api.config.DatabaseFactory
 import com.sbdev.project.wishvault.api.config.SweepConfig
 import com.sbdev.project.wishvault.api.db.ItemStatus
 import com.sbdev.project.wishvault.api.db.JobRuns
@@ -8,10 +7,8 @@ import com.sbdev.project.wishvault.api.db.JobStatus
 import com.sbdev.project.wishvault.api.db.Users
 import com.sbdev.project.wishvault.api.db.WishlistItems
 import com.sbdev.project.wishvault.api.db.Wishlists
-import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -41,16 +38,6 @@ import kotlin.uuid.Uuid
  * must not see the other tests' data.
  */
 class SweepTest {
-
-    private object SweepDatabase {
-        val postgres: EmbeddedPostgres by lazy {
-            EmbeddedPostgres.start().also { pg ->
-                DatabaseFactory.migrate(pg.postgresDatabase)
-                Runtime.getRuntime().addShutdownHook(Thread { pg.close() })
-            }
-        }
-        val db: Database by lazy { DatabaseFactory.connect(postgres.postgresDatabase) }
-    }
 
     private val db get() = SweepDatabase.db
     private var clock: Instant = Instant.parse("2026-12-01T02:30:00Z")
