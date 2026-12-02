@@ -75,9 +75,10 @@ interface WishItemDao {
     @Query(
         "SELECT * FROM wish_list_items WHERE is_purchased = 0 AND normalized_url IS NOT NULL " +
             "AND (last_checked_at IS NULL OR last_checked_at < :checkedBefore) " +
+            "AND (:onlyServerBlocked = 0 OR server_check_blocked = 1) " +
             "ORDER BY CASE WHEN last_checked_at IS NULL THEN 0 ELSE 1 END, last_checked_at ASC LIMIT :limit"
     )
-    suspend fun getDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItemWithCategory>
+    suspend fun getDueForPriceCheck(checkedBefore: Long, limit: Int, onlyServerBlocked: Boolean): List<WishItemWithCategory>
 
     @Transaction
     @Query("SELECT * FROM wish_list_items WHERE product_hash = :productHash")

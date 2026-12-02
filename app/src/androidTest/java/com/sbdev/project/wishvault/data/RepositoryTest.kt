@@ -221,6 +221,11 @@ class RepositoryTest {
 
         assertEquals(listOf(never, old), items.itemsDueForPriceCheck(checkedBefore = 500, limit = 10).map { it.id })
         assertEquals(listOf(never), items.itemsDueForPriceCheck(checkedBefore = 500, limit = 1).map { it.id })
+
+        // Signed in: only what the server can't check itself.
+        assertEquals(emptyList<Long>(), items.itemsDueForPriceCheck(500, 10, onlyServerBlocked = true).map { it.id })
+        db.itemDao.update(db.itemDao.getEntity(old)!!.copy(serverCheckBlocked = true))
+        assertEquals(listOf(old), items.itemsDueForPriceCheck(500, 10, onlyServerBlocked = true).map { it.id })
     }
 
     @Test

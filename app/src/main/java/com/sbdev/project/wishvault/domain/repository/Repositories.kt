@@ -43,7 +43,8 @@ interface WishItemRepository {
     suspend fun itemsNeedingLinkResolution(includeUnresolvedShortHashes: Boolean): List<Long>
 
     /** Unpurchased items with a product link that weren't price-checked since [checkedBefore], oldest first. */
-    suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItem>
+    /** @param onlyServerBlocked only items the server can't check itself (see `server_check_blocked`). */
+    suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int, onlyServerBlocked: Boolean = false): List<WishItem>
 
     /**
      * Applies a price check: on a change the price, previous price and history are updated; a drop

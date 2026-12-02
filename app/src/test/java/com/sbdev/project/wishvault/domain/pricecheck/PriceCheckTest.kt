@@ -17,11 +17,13 @@ class PriceCheckTest {
     private class FakeItems(private val due: List<WishItem>) : StubWishItemRepository() {
         var askedCheckedBefore: Long? = null
         var askedLimit: Int? = null
+        var askedOnlyServerBlocked: Boolean? = null
         val recorded = mutableListOf<Pair<Long, Double?>>()
 
-        override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItem> {
+        override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int, onlyServerBlocked: Boolean): List<WishItem> {
             askedCheckedBefore = checkedBefore
             askedLimit = limit
+            askedOnlyServerBlocked = onlyServerBlocked
             return due
         }
         override suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange {
@@ -86,5 +88,14 @@ class PriceCheckTest {
         PriceCheckRunner(items, { calls++; null }, now = { 0L }).run(appCurrency = "INR")
         assertEquals(0, calls)
         assertNull(items.recorded.single().second)
+    }
+
+    @Test
+    fun `signed in, only items the server can't check are asked for`() = runTest {
+        val items = FakeItems(emptyList())
+        PriceCheckRunner(items, { null }, now = { 0L }).run(appCurrency = "INR", onlyServerBlocked = true)
+        assertEquals(true, items.askedOnlyServerBlocked)
+        PriceCheckRunner(items, { null }, now = { 0L }).run(appCurrency = "INR")
+        assertEquals(false, items.askedOnlyServerBlocked)
     }
 }

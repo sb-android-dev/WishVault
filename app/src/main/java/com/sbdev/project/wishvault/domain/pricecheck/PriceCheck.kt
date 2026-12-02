@@ -28,10 +28,16 @@ class PriceCheckRunner(
     /**
      * @param appCurrency used for items without their own currency.
      * @param force check every eligible item regardless of when it was last checked.
+     * @param onlyServerBlocked only items the server reports it can't check (signed in: the
+     *   server checks the rest and pushes drops).
      */
-    suspend fun run(appCurrency: String, force: Boolean = false): Summary {
+    suspend fun run(appCurrency: String, force: Boolean = false, onlyServerBlocked: Boolean = false): Summary {
         val time = now()
-        val due = items.itemsDueForPriceCheck(checkedBefore = if (force) time else time - MIN_INTERVAL_MS, limit = MAX_ITEMS_PER_RUN)
+        val due = items.itemsDueForPriceCheck(
+            checkedBefore = if (force) time else time - MIN_INTERVAL_MS,
+            limit = MAX_ITEMS_PER_RUN,
+            onlyServerBlocked = onlyServerBlocked,
+        )
         var dropped = 0
         var increased = 0
         var notFound = 0

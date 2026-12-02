@@ -22,7 +22,7 @@ open class StubWishItemRepository : WishItemRepository {
     override fun observePriceHistory(itemId: Long): Flow<List<PricePoint>> = unused()
     override suspend fun updateLinkIdentity(id: Long, expectedLink: String, identity: LinkIdentity): Boolean = unused()
     override suspend fun itemsNeedingLinkResolution(includeUnresolvedShortHashes: Boolean): List<Long> = unused()
-    override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItem> = unused()
+    override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int, onlyServerBlocked: Boolean): List<WishItem> = unused()
     override suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange = unused()
     override suspend fun findByProductHash(productHash: String): List<WishItem> = unused()
     override suspend fun markDropSeen(id: Long): Unit = unused()

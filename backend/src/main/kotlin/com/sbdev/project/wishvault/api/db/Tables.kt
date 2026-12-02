@@ -81,6 +81,8 @@ object WishlistItems : SyncedTable("wishlist_items") {
     val checkFailures = integer("check_failures").default(0)
     /** The sweep leaves the item alone until then (V4); bookkeeping, not synced. */
     val nextCheckAt = timestampWithTimeZone("next_check_at").nullable()
+    /** The sweep keeps getting blocked: devices check this item themselves (V5). Synced. */
+    val checkBlocked = bool("check_blocked").default(false)
 }
 
 /** Values of [WishlistItems.status]. */

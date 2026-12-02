@@ -118,6 +118,11 @@ data-only, high-priority message in the app's `PriceDropMessage` format (`type=p
 `itemId`, `newPrice`, `oldPrice`, `currency`, `checkedAt`); the app saves it and shows the
 notification itself, even when closed. Tokens FCM reports as unregistered are deleted.
 
+Items the sweep can't read are handed to the phones: after two bot checks in a row the item's
+`checkBlocked` (synced, in `ItemDto`) turns on, and a readable page turns it off. While signed
+in, the app's on-device checker only checks such items and uploads what it finds as an ordinary
+item update (which appends `price_history`), so the server's history stays complete.
+
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and
 `503` means the token couldn't be checked right now (don't sign the user out).

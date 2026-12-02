@@ -1,6 +1,7 @@
 package com.sbdev.project.wishvault.api.jobs
 
 import com.sbdev.project.wishvault.api.db.ItemStatus
+import com.sbdev.project.wishvault.api.db.Users
 import com.sbdev.project.wishvault.api.db.WishlistItems
 import com.sbdev.project.wishvault.api.db.query
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -37,6 +38,8 @@ data class ClaimedItem(
     val previousCheck: OffsetDateTime? = null,
     /** Failed checks in a row before this one. */
     val checkFailures: Int = 0,
+    /** Whether devices are currently asked to check this item themselves. */
+    val checkBlocked: Boolean = false,
 )
 
 class SweepRepository(private val db: Database) {
@@ -58,7 +61,7 @@ class SweepRepository(private val db: Database) {
             .select(
                 WishlistItems.id, WishlistItems.userId, WishlistItems.url, WishlistItems.normalizedUrl,
                 WishlistItems.productHash, WishlistItems.currency, WishlistItems.currentPrice, WishlistItems.targetPrice,
-                WishlistItems.lastCheckedAt, WishlistItems.checkFailures,
+                WishlistItems.lastCheckedAt, WishlistItems.checkFailures, WishlistItems.checkBlocked,
             )
             .where {
                 (WishlistItems.status eq ItemStatus.ACTIVE.name) and
@@ -84,6 +87,7 @@ class SweepRepository(private val db: Database) {
                     targetPrice = row[WishlistItems.targetPrice],
                     previousCheck = row[WishlistItems.lastCheckedAt],
                     checkFailures = row[WishlistItems.checkFailures],
+                    checkBlocked = row[WishlistItems.checkBlocked],
                 )
             }
         if (items.isNotEmpty()) {
@@ -99,6 +103,11 @@ class SweepRepository(private val db: Database) {
      * clears the failure count. A failure counts one more in a row and holds the item back for
      * [recheckAfter] × 2^(failures − 1), at most [maxHoldBack]: the first failure waits the usual
      * interval, a link that keeps failing is tried less and less often.
+     *
+     * `check_blocked` turns on after [BLOCKED_AFTER] failures in a row ending with a bot check, and
+     * off with a readable page; other failures (dead links, network errors) leave it as it is,
+     * since a device can't do better there. It is a synced field, so items whose flag flips take
+     * the per-user lock first, like every synced write (see SyncRepository).
      */
     suspend fun recordCheck(
         items: List<ClaimedItem>,
@@ -107,20 +116,23 @@ class SweepRepository(private val db: Database) {
         recheckAfter: Duration,
         maxHoldBack: Duration,
     ) = db.query {
-        when (result) {
-            is FetchResult.Found, FetchResult.NoPrice ->
-                WishlistItems.update({ WishlistItems.id inList items.map { it.id } }) {
-                    it[lastCheckedAt] = checkedAt
-                    it[checkFailures] = 0
-                    it[nextCheckAt] = null
-                }
-            FetchResult.Blocked, is FetchResult.Failed -> items.forEach { item ->
-                val failures = item.checkFailures + 1
-                WishlistItems.update({ WishlistItems.id eq item.id }) {
-                    it[lastCheckedAt] = checkedAt
-                    it[checkFailures] = failures
-                    it[nextCheckAt] = checkedAt.plus(holdBack(failures, recheckAfter, maxHoldBack).toJavaDuration())
-                }
+        val readable = result is FetchResult.Found || result == FetchResult.NoPrice
+        fun failuresOf(item: ClaimedItem) = if (readable) 0 else item.checkFailures + 1
+        fun blockedOf(item: ClaimedItem) = when {
+            readable -> false
+            result == FetchResult.Blocked && failuresOf(item) >= BLOCKED_AFTER -> true
+            else -> item.checkBlocked
+        }
+        items.filter { blockedOf(it) != it.checkBlocked }.map { it.userId }.distinct().sorted().forEach { uid ->
+            Users.select(Users.id).where { Users.id eq uid }.forUpdate(ForUpdateOption.ForUpdate).singleOrNull()
+        }
+        items.forEach { item ->
+            val failures = failuresOf(item)
+            WishlistItems.update({ WishlistItems.id eq item.id }) {
+                it[lastCheckedAt] = checkedAt
+                it[checkFailures] = failures
+                it[nextCheckAt] = if (failures == 0) null else checkedAt.plus(holdBack(failures, recheckAfter, maxHoldBack).toJavaDuration())
+                it[checkBlocked] = blockedOf(item)
             }
         }
     }
@@ -136,6 +148,9 @@ class SweepRepository(private val db: Database) {
     }
 
     companion object {
+        /** Bot checks in a row before devices are asked to check an item themselves. */
+        const val BLOCKED_AFTER = 2
+
         fun holdBack(failures: Int, recheckAfter: Duration, max: Duration): Duration =
             (recheckAfter * (1L shl (failures - 1).coerceIn(0, 20)).toDouble()).coerceAtMost(max)
     }

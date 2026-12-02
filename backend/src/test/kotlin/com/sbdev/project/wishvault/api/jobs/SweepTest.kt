@@ -464,6 +464,56 @@ class SweepTest {
         assertEquals(null, StoreBackoff.storeOf("not a url"))
     }
 
+    // Devices take over blocked items (5.6)
+
+    private fun blocked(id: Uuid): Boolean = transaction(db) {
+        WishlistItems.selectAll().where { WishlistItems.id eq id }.single()[WishlistItems.checkBlocked]
+    }
+
+    @Test
+    fun `two bot checks in a row hand the item to its devices, a readable page takes it back`() = runBlocking {
+        val uid = user()
+        val id = item(uid, url = "https://www.amazon.in/dp/GUARDED", hash = "guarded")
+        fetchResult = { FetchResult.Blocked }
+        val seq0 = changeSeq(id)
+
+        sweep().run("b1")
+        assertEquals(false, blocked(id))
+        assertEquals(seq0, changeSeq(id), "one block is still bookkeeping")
+
+        clock = clock.plusSeconds(21 * 3600)
+        backoff.succeeded("amazon.in")
+        sweep().run("b2")
+        assertEquals(true, blocked(id))
+        val seq1 = changeSeq(id)
+        assertNotEquals(seq0, seq1, "devices must learn the flag")
+
+        clock = clock.plusSeconds(41 * 3600)
+        backoff.succeeded("amazon.in")
+        sweep().run("b3")
+        assertEquals(true, blocked(id))
+        assertEquals(seq1, changeSeq(id), "unchanged flag: no new sync")
+
+        clock = clock.plusSeconds(81 * 3600)
+        fetchResult = { FetchResult.NoPrice }
+        sweep().run("b4")
+        assertEquals(false, blocked(id))
+        assertNotEquals(seq1, changeSeq(id))
+    }
+
+    @Test
+    fun `dead links and network errors don't hand the item to devices`() = runBlocking {
+        val uid = user()
+        val id = item(uid, url = "https://shop.example/gone", hash = "gone")
+        fetchResult = { FetchResult.Failed("HTTP 404") }
+        repeat(3) { n ->
+            sweep().run("d$n")
+            clock = clock.plusSeconds(100 * 3600)
+        }
+        assertEquals(3, failuresOf(id).first)
+        assertEquals(false, blocked(id))
+    }
+
     @Test
     fun `recheck interval comes from PRICE_RECHECK_HOURS`() {
         assertEquals(SweepConfig.DEFAULT_RECHECK_HOURS.hours, SweepConfig.fromEnv(emptyMap()).recheckAfter)

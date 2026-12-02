@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.data.pricecheck
 
+import com.sbdev.project.wishvault.domain.auth.AuthRepository
 import com.sbdev.project.wishvault.product.price.PagePrice
 import android.content.Context
 import androidx.hilt.work.HiltWorker
@@ -27,8 +28,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Local price checking (Phase 2): re-reads product pages with the Tier 1 extractor so price-drop
- * alerts work before the backend checker (Phase 4) exists.
+ * Price checking on the phone with the Tier 1 extractor. Signed out, it checks every tracked
+ * item. Signed in, the server checks prices and pushes drops, so the phone only checks the items
+ * the server reports it can't read (`server_check_blocked`, e.g. a shop's bot check); a price it
+ * finds is saved as an edit, so sync uploads it and the server's history stays complete.
  */
 @Singleton
 class PriceCheckScheduler @Inject constructor(
@@ -74,14 +77,20 @@ class PriceCheckWorker @AssistedInject constructor(
     private val items: WishItemRepository,
     private val fetcher: ProductPageFetcher,
     private val settings: SettingsRepository,
+    private val auth: AuthRepository,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val source = ProductPriceSource { url ->
             fetcher.fetch(url)?.let { preview -> preview.price?.let { PagePrice(it, preview.currency) } }
         }
-        PriceCheckRunner(items, source, now = System::currentTimeMillis)
-            .run(appCurrency = settings.settings.first().currencyCode, force = inputData.getBoolean(KEY_FORCE, false))
+        val force = inputData.getBoolean(KEY_FORCE, false)
+        PriceCheckRunner(items, source, now = System::currentTimeMillis).run(
+            appCurrency = settings.settings.first().currencyCode,
+            force = force,
+            // "Check now" (debug) still checks everything.
+            onlyServerBlocked = auth.currentUser.value != null && !force,
+        )
         return Result.success()
     }
 

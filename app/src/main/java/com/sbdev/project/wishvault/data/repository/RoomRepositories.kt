@@ -135,8 +135,8 @@ class RoomWishItemRepository @Inject constructor(
                 )
         }.map { it.id }
 
-    override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int): List<WishItem> =
-        itemDao.getDueForPriceCheck(checkedBefore, limit).map { it.toDomain() }
+    override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int, onlyServerBlocked: Boolean): List<WishItem> =
+        itemDao.getDueForPriceCheck(checkedBefore, limit, onlyServerBlocked).map { it.toDomain() }
 
     override suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange =
         db.withTransaction {
