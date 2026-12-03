@@ -359,7 +359,7 @@ class SweepTest {
         val uid = user()
         val amazon = (1..3).map { item(uid, url = "https://www.amazon.in/dp/B$it", hash = "a$it", lastChecked = now.minusHours(40 - it.toLong())) }
         val flipkart = item(uid, url = "https://www.flipkart.com/p/itm1", hash = "f1", lastChecked = now.minusHours(30))
-        fetchResult = { url -> if ("amazon" in url) FetchResult.Blocked else FetchResult.Found(499.0, "INR") }
+        fetchResult = { url -> if ("amazon" in url) FetchResult.Blocked("HTTP 503") else FetchResult.Found(499.0, "INR") }
 
         sweep(SweepConfig(concurrency = 1, pause = noPause)).run("blocked")
 
@@ -424,7 +424,7 @@ class SweepTest {
         val uid = user()
         val id = item(uid)
         val before = changeSeq(id)
-        fetchResult = { FetchResult.Blocked }
+        fetchResult = { FetchResult.Blocked("HTTP 529") }
         sweep().run("quiet")
         assertEquals(1, failuresOf(id).first)
         assertEquals(before, changeSeq(id))
@@ -474,7 +474,7 @@ class SweepTest {
     fun `two bot checks in a row hand the item to its devices, a readable page takes it back`() = runBlocking {
         val uid = user()
         val id = item(uid, url = "https://www.amazon.in/dp/GUARDED", hash = "guarded")
-        fetchResult = { FetchResult.Blocked }
+        fetchResult = { FetchResult.Blocked("HTTP 529") }
         val seq0 = changeSeq(id)
 
         sweep().run("b1")

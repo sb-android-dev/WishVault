@@ -22,8 +22,8 @@ sealed interface FetchResult {
     /** The product page loaded but shows no price (e.g. out of stock). */
     data object NoPrice : FetchResult
 
-    /** The shop answered with a bot check or refused (403, 429, 503). */
-    data object Blocked : FetchResult
+    /** The shop answered with a bot check or refused (403, 429, 503, 529); [reason] says which. */
+    data class Blocked(val reason: String) : FetchResult
 
     /** Anything else: network error, other HTTP status, not an HTML page. */
     data class Failed(val reason: String) : FetchResult
@@ -75,13 +75,13 @@ class HttpProductPriceFetcher(
                 response.body().use { body ->
                     val status = response.statusCode()
                     when {
-                        status in BLOCKED_STATUSES -> FetchResult.Blocked
+                        status in BLOCKED_STATUSES -> FetchResult.Blocked("HTTP $status")
                         status !in 200..299 -> FetchResult.Failed("HTTP $status")
                         !isHtml(response) -> FetchResult.Failed("Not an HTML page")
                         else -> {
                             val html = body.readNBytes(MAX_BODY_BYTES)
                             val doc = Jsoup.parse(ByteArrayInputStream(html), charset(response), response.uri().toString())
-                            val page = ProductPageParser.parse(doc) ?: return@use FetchResult.Blocked
+                            val page = ProductPageParser.parse(doc) ?: return@use FetchResult.Blocked("Not a product page (bot check?)")
                             page.price?.let { price -> FetchResult.Found(price, page.currency) } ?: FetchResult.NoPrice
                         }
                     }
@@ -114,6 +114,7 @@ class HttpProductPriceFetcher(
 
         private const val MAX_BODY_BYTES = 4 * 1024 * 1024
         private val TIMEOUT: Duration = Duration.ofSeconds(20)
-        private val BLOCKED_STATUSES = setOf(403, 429, 503)
+        /** Refusals of automated requests; 529 is what Flipkart answers bots with. */
+        private val BLOCKED_STATUSES = setOf(403, 429, 503, 529)
     }
 }
