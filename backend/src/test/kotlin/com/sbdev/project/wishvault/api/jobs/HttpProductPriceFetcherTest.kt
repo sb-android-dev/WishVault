@@ -76,10 +76,12 @@ class HttpProductPriceFetcherTest {
         page("/403", status = 403)
         page("/429", status = 429)
         page("/503", status = 503)
-        assertEquals(FetchResult.Blocked, fetcher.fetch("$base/captcha"))
-        assertEquals(FetchResult.Blocked, fetcher.fetch("$base/403"))
-        assertEquals(FetchResult.Blocked, fetcher.fetch("$base/429"))
-        assertEquals(FetchResult.Blocked, fetcher.fetch("$base/503"))
+        page("/529", status = 529) // Flipkart's answer to bots
+        assertEquals(FetchResult.Blocked("Not a product page (bot check?)"), fetcher.fetch("$base/captcha"))
+        assertEquals(FetchResult.Blocked("HTTP 403"), fetcher.fetch("$base/403"))
+        assertEquals(FetchResult.Blocked("HTTP 429"), fetcher.fetch("$base/429"))
+        assertEquals(FetchResult.Blocked("HTTP 503"), fetcher.fetch("$base/503"))
+        assertEquals(FetchResult.Blocked("HTTP 529"), fetcher.fetch("$base/529"))
     }
 
     @Test

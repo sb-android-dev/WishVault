@@ -104,11 +104,13 @@ in the change feed), and loads each product page once however many items track i
 items per run; the rest wait for the next one.
 
 It is polite to shops: at most 3 pages load at once, each after a random 1.5–4 s pause, with a
-rotating browser `User-Agent`. A store that answers with a bot check (or 403/429/503) is left
+rotating browser `User-Agent`. A store that answers with a bot check (or 403/429/503/529) is left
 alone for 10 minutes, doubling per block in a row up to 2 hours; its skipped items keep their
 place in line for the next sweep. A link that fails (`check_failures`) is held back
 (`next_check_at`) for the recheck interval × 2^(failures − 1), at most 30 days; a readable page
-resets it.
+resets it. Each product that gives no price is logged with its store, the reason (`blocked: HTTP
+529`, `failed: HTTP 404`, …) and the item ids tracking it, and the summary line counts pages found /
+no price / blocked / failed.
 
 When a page shows a different price, the item gets it (`current_price`, `previous_price`, a
 `price_history` point; a synced change, so devices pull it). Prices in another currency than the

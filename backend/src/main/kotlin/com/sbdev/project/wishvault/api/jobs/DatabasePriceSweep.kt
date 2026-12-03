@@ -67,8 +67,8 @@ class DatabasePriceSweep(
             run.handBackDeferred()
             jobRuns.complete(runKey, run.processed)
             log.info(
-                "Price sweep {} completed: {} item(s), {} page(s) loaded, {} item(s) left for later (store backing off)",
-                runKey, run.processed, run.requests.get(), run.deferredCount,
+                "Price sweep {} completed: {} item(s), {} page(s) loaded ({}), {} item(s) left for later (store backing off)",
+                runKey, run.processed, run.requests.get(), run.tally, run.deferredCount,
             )
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
@@ -92,6 +92,7 @@ class DatabasePriceSweep(
         private val deferred = mutableListOf<ClaimedItem>()
         private val permits = Semaphore(config.concurrency)
         val requests = AtomicInteger()
+        val tally = Tally()
         var processed = 0
             private set
         val deferredCount get() = deferred.size
@@ -108,7 +109,12 @@ class DatabasePriceSweep(
                         .map { (key, items) -> async { key to load(items.first().fetchUrl) } }
                         .awaitAll()
                 }
-                loaded.forEach { (key, result) -> if (result != null) fetched[key] = result }
+                loaded.forEach { (key, result) ->
+                    if (result == null) return@forEach
+                    fetched[key] = result
+                    tally.add(result)
+                    logResult(products.getValue(key), result)
+                }
 
                 for ((key, items) in products) {
                     val result = fetched[key]
@@ -134,7 +140,7 @@ class DatabasePriceSweep(
             val result = fetchSafely(url)
             if (store != null) {
                 when (result) {
-                    FetchResult.Blocked -> backoff.blocked(store)
+                    is FetchResult.Blocked -> backoff.blocked(store)
                     is FetchResult.Found, FetchResult.NoPrice -> backoff.succeeded(store)
                     is FetchResult.Failed -> Unit // the link's problem, not the store's
                 }
@@ -151,6 +157,46 @@ class DatabasePriceSweep(
             if (deferred.isEmpty()) return
             sweeps.release(deferred.toList())
         }
+    }
+
+    /** How the pages a sweep loaded went, for its summary line. */
+    internal class Tally {
+        var found = 0
+            private set
+        var noPrice = 0
+            private set
+        var blocked = 0
+            private set
+        var failed = 0
+            private set
+
+        fun add(result: FetchResult) {
+            when (result) {
+                is FetchResult.Found -> found++
+                FetchResult.NoPrice -> noPrice++
+                is FetchResult.Blocked -> blocked++
+                is FetchResult.Failed -> failed++
+            }
+        }
+
+        override fun toString() = "found $found, no price $noPrice, blocked $blocked, failed $failed"
+    }
+
+    /**
+     * One line per product that didn't give a price, with its store, the reason and the items
+     * tracking it (ids only: no links or names in the logs), so a missed alert can be explained.
+     */
+    private fun logResult(items: List<ClaimedItem>, result: FetchResult) {
+        val outcome = when (result) {
+            is FetchResult.Found -> return
+            FetchResult.NoPrice -> "no price on the page"
+            is FetchResult.Blocked -> "blocked: ${result.reason}"
+            is FetchResult.Failed -> "failed: ${result.reason}"
+        }
+        log.info(
+            "Price check at {}: {}; item(s) {}",
+            StoreBackoff.storeOf(items.first().fetchUrl) ?: "(no store)", outcome, items.joinToString { it.id.toString() },
+        )
     }
 
     private fun randomPause(): Duration {

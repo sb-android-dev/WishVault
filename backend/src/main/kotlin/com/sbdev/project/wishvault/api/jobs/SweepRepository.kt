@@ -120,7 +120,7 @@ class SweepRepository(private val db: Database) {
         fun failuresOf(item: ClaimedItem) = if (readable) 0 else item.checkFailures + 1
         fun blockedOf(item: ClaimedItem) = when {
             readable -> false
-            result == FetchResult.Blocked && failuresOf(item) >= BLOCKED_AFTER -> true
+            result is FetchResult.Blocked && failuresOf(item) >= BLOCKED_AFTER -> true
             else -> item.checkBlocked
         }
         items.filter { blockedOf(it) != it.checkBlocked }.map { it.userId }.distinct().sorted().forEach { uid ->
