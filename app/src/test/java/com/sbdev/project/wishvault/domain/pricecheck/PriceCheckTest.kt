@@ -51,9 +51,12 @@ class PriceCheckTest {
             "https://www.flipkart.com/p/itm1" to PagePrice(453.0, "INR"),
             "https://shop.example.com/p/4" to PagePrice(50.0, null),
         )
-        val summary = PriceCheckRunner(items, { prices[it] }, now = { 1_000_000_000L }).run(appCurrency = "INR")
+        val drops = mutableListOf<Pair<Long, Double>>()
+        val summary = PriceCheckRunner(items, { prices[it] }, now = { 1_000_000_000L }, onDrop = { item, new -> drops += item.id to new })
+            .run(appCurrency = "INR")
 
         assertEquals(PriceCheckRunner.Summary(checked = 4, dropped = 1, increased = 1, notFound = 1), summary)
+        assertEquals("only the drop is notified", listOf(1L to 549.0), drops)
         assertEquals(listOf(1L to 549.0, 2L to 453.0, 3L to null, 4L to 50.0), items.recorded)
         assertEquals(1_000_000_000L - PriceCheckRunner.MIN_INTERVAL_MS, items.askedCheckedBefore)
         assertEquals(PriceCheckRunner.MAX_ITEMS_PER_RUN, items.askedLimit)
@@ -97,5 +100,14 @@ class PriceCheckTest {
         assertEquals(true, items.askedOnlyServerBlocked)
         PriceCheckRunner(items, { null }, now = { 0L }).run(appCurrency = "INR")
         assertEquals(false, items.askedOnlyServerBlocked)
+    }
+
+    @Test
+    fun `a failing notification doesn't stop the run`() = runTest {
+        val items = FakeItems(listOf(linked(1, 599.0, "https://a.example/1"), linked(2, 599.0, "https://a.example/2")))
+        val summary = PriceCheckRunner(items, { PagePrice(499.0, "INR") }, now = { 0L }, pauseBetweenRequestsMs = 0, onDrop = { _, _ -> error("no notifications") })
+            .run(appCurrency = "INR")
+        assertEquals(2, summary.dropped)
+        assertEquals(2, items.recorded.size)
     }
 }
