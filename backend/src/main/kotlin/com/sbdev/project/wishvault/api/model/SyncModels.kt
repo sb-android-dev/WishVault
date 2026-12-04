@@ -106,7 +106,10 @@ data class ItemDto(
     val isPurchased: Boolean,
     val purchasedAt: Long? = null,
     val targetDate: Long? = null,
-    /** Last time the server checked the price; null if never. */
+    /**
+     * Last time the server read the item's page; null if never, or while its checks are failing
+     * (devices then keep their own check time).
+     */
     val lastCheckedAt: Long? = null,
     /**
      * The server's checks keep being blocked by the shop: the app should check this item on the

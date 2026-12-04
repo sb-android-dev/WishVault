@@ -7,6 +7,7 @@ import com.sbdev.project.wishvault.api.db.JobStatus
 import com.sbdev.project.wishvault.api.db.Users
 import com.sbdev.project.wishvault.api.db.WishlistItems
 import com.sbdev.project.wishvault.api.db.Wishlists
+import com.sbdev.project.wishvault.api.repository.SyncRepository
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -24,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -487,6 +489,9 @@ class SweepTest {
         assertEquals(true, blocked(id))
         val seq1 = changeSeq(id)
         assertNotEquals(seq0, seq1, "devices must learn the flag")
+        val synced = SyncRepository(db).changes(uid, since = 0, limit = 100).items.single()
+        assertTrue(synced.checkBlocked)
+        assertNull(synced.lastCheckedAt, "a failed check isn't a check for the phone, or it would wait to check itself")
 
         clock = clock.plusSeconds(41 * 3600)
         backoff.succeeded("amazon.in")
@@ -499,6 +504,7 @@ class SweepTest {
         sweep().run("b4")
         assertEquals(false, blocked(id))
         assertNotEquals(seq1, changeSeq(id))
+        assertEquals(clock.toEpochMilli(), SyncRepository(db).changes(uid, since = 0, limit = 100).items.single().lastCheckedAt)
     }
 
     @Test
