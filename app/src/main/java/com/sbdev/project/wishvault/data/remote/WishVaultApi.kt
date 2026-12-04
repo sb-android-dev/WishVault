@@ -31,7 +31,7 @@ class WishVaultApi(
     private val client: OkHttpClient,
     baseUrl: String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-) : SyncRemote, DeviceRemote {
+) : SyncRemote, DeviceRemote, PriceRemote {
     private val apiRoot: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegments("api/v1").build()
 
     // --- Account -------------------------------------------------------------------------------
@@ -93,6 +93,19 @@ class WishVaultApi(
             .build()
         return send(Request.Builder().url(url).get().build(), ListSerializer(PricePointDto.serializer()))
     }
+
+    // --- Prices --------------------------------------------------------------------------------
+
+    override suspend fun reportPrices(observations: List<PriceObservationDto>): ApiResult<PriceObservationsResult> = send(
+        request("prices", "observations").post(json(PriceObservationsBody.serializer(), PriceObservationsBody(observations))).build(),
+        PriceObservationsResult.serializer(),
+    )
+
+    override suspend fun dueItems(): ApiResult<DueItemsResponse> =
+        send(request("prices", "due").get().build(), DueItemsResponse.serializer())
+
+    override suspend fun takeManualCheck(): ApiResult<ManualCheckResponse> =
+        send(request("prices", "manual-check").post(ByteArray(0).toRequestBody(null)).build(), ManualCheckResponse.serializer())
 
     // --- Plumbing ------------------------------------------------------------------------------
 
