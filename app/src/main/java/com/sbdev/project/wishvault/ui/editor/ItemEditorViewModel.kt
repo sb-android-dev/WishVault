@@ -1,5 +1,8 @@
 package com.sbdev.project.wishvault.ui.editor
 
+import com.sbdev.project.wishvault.domain.pricecheck.PriceReporter
+import com.sbdev.project.wishvault.domain.pricecheck.PriceSource
+import com.sbdev.project.wishvault.product.price.PagePrice
 import com.sbdev.project.wishvault.product.url.ProductUrlNormalizer
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
@@ -108,11 +111,14 @@ class ItemEditorViewModel @Inject constructor(
     private val linkResolver: LinkResolver,
     @ApplicationScope private val appScope: CoroutineScope,
     private val notificationPrompt: NotificationPromptController,
+    private val priceReporter: PriceReporter,
 ) : ViewModel() {
 
     private val route = savedStateHandle.toRoute<ItemEditorRoute>()
     private var original: WishItem? = null
     private var previewJob: Job? = null
+    /** The price the last link preview read, and when: shared with others if the user keeps it. */
+    private var previewedPrice: Pair<PagePrice, Long>? = null
     private var pendingCameraFile: File? = null
     /** Photos picked during this session, deleted if not kept. */
     private val sessionPhotos = mutableSetOf<String>()
@@ -278,6 +284,7 @@ class ItemEditorViewModel @Inject constructor(
         val url = Links.normalize(_state.value.link)
         if (url.isBlank()) return
         _state.update { it.copy(link = url, previewStatus = PreviewStatus.LOADING) }
+        previewedPrice = null
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
             val preview = try {
@@ -294,6 +301,7 @@ class ItemEditorViewModel @Inject constructor(
                 } else {
                     val image = preview.imageUrl.takeIf { it.startsWith("http") }
                     val pagePrice = preview.price
+                    previewedPrice = pagePrice?.let { PagePrice(it, preview.currency) to System.currentTimeMillis() }
                     // Only fill prices in the app's currency; otherwise just show what the page says.
                     val sameCurrency = preview.currency == null || preview.currency == appCurrency
                     val autofill = pagePrice != null && sameCurrency && s.price.isBlank()
@@ -394,6 +402,11 @@ class ItemEditorViewModel @Inject constructor(
             try {
                 val id = items.upsert(item)
                 reminders.sync(id, item.targetDate, item.isPurchased)
+                // A price the page showed (not one typed in) is shared with others tracking the product.
+                val read = previewedPrice
+                if (read != null && s.pagePrice?.autofilled == true && item.link.isNotBlank()) {
+                    appScope.launch { runCatching { priceReporter.report(id, read.first, read.second, PriceSource.PREVIEW) } }
+                }
                 // Clean up photos that were replaced or abandoned.
                 (sessionPhotos - setOfNotNull(item.imageUrl)).forEach { imageStorage.deleteIfLocal(it) }
                 base?.imageUrl?.takeIf { it != item.imageUrl }?.let { imageStorage.deleteIfLocal(it) }
