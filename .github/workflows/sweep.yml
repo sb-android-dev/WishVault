@@ -3,10 +3,13 @@
 # The server answers 202 at once and sweeps in the background, so this job only has to wake the
 # (possibly sleeping) instance and hand over the request.
 #
-# How often: the cron line below. Now once a day; to check more often, change only that line,
-# e.g. "30 */8 * * *" (every 8 hours) or "30 */6 * * *" (every 6 hours). Times are UTC, GitHub may
-# start scheduled runs a few minutes late, and schedules run from the default branch (master)
-# only. "Run workflow" in the Actions tab starts a sweep by hand.
+# No schedule: phones check prices now (the big shops refuse the server's address; see the
+# backend README, "Price checks"). "Run workflow" in the Actions tab still starts a sweep by hand.
+# To schedule it again, add under "on:"
+#   schedule:
+#     - cron: "30 2 * * *" # daily at 02:30 UTC (08:00 IST)
+# Times are UTC, GitHub may start scheduled runs a few minutes late, and schedules run from the
+# default branch (master) only.
 #
 # Repository settings needed (Settings → Secrets and variables → Actions):
 #   secret   CRON_SECRET   same value as the server's CRON_SECRET (at least 32 characters)
@@ -14,8 +17,6 @@
 name: Price sweep
 
 on:
-  schedule:
-    - cron: "30 2 * * *" # daily at 02:30 UTC (08:00 IST)
   workflow_dispatch:
 
 # Never two triggers at once; a queued one waits for the running one.

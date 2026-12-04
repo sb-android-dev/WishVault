@@ -1,0 +1,284 @@
+package com.sbdev.project.wishvault.api.prices
+
+import com.sbdev.project.wishvault.api.db.FcmTokens
+import com.sbdev.project.wishvault.api.db.PriceHistory
+import com.sbdev.project.wishvault.api.db.ProductPrices
+import com.sbdev.project.wishvault.api.db.Users
+import com.sbdev.project.wishvault.api.db.WishlistItems
+import com.sbdev.project.wishvault.api.db.Wishlists
+import com.sbdev.project.wishvault.api.jobs.PriceDropNotifier
+import com.sbdev.project.wishvault.api.jobs.PriceRecorder
+import com.sbdev.project.wishvault.api.jobs.PushSender
+import com.sbdev.project.wishvault.api.jobs.SweepDatabase
+import com.sbdev.project.wishvault.api.repository.DeviceRepository
+import com.sbdev.project.wishvault.api.repository.SyncRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.Collections
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.uuid.Uuid
+
+/** Prices phones read, shared with everyone tracking the product (client-side price checks). */
+class PriceObservationTest {
+
+    private val db get() = SweepDatabase.db
+    private var clock: Instant = Instant.parse("2026-12-05T03:00:00.123Z")
+    private val now: OffsetDateTime get() = clock.atOffset(ZoneOffset.UTC)
+
+    private data class Sent(val tokens: List<String>, val data: Map<String, String>)
+    private val sent = Collections.synchronizedList(mutableListOf<Sent>())
+    private val sender = PushSender { tokens, data -> sent += Sent(tokens, data); emptyList() }
+
+    private var limits = PriceCheckLimits()
+    private val service
+        get() = PriceObservationService(
+            PriceObservationRepository(db),
+            PriceRecorder(db),
+            PriceDropNotifier(DeviceRepository(db), sender),
+            limits,
+            now = { clock },
+        )
+
+    @BeforeTest
+    fun clean() = SweepDatabase.reset()
+
+    // Data
+
+    private fun user(vararg tokens: String): String {
+        val uid = "uid-" + Uuid.random()
+        transaction(db) {
+            Users.insert { it[id] = uid; it[email] = null }
+            tokens.forEach { t -> FcmTokens.insert { it[token] = t; it[userId] = uid } }
+        }
+        return uid
+    }
+
+    private fun item(uid: String, price: String? = "3199.00", hash: String? = "shoe", currency: String? = "INR"): Uuid {
+        val listId = Uuid.random()
+        val itemId = Uuid.random()
+        val created = now.minusDays(3)
+        transaction(db) {
+            Wishlists.insert { it[id] = listId; it[userId] = uid; it[name] = "L"; it[createdAt] = created; it[updatedAt] = created }
+            WishlistItems.insert {
+                it[id] = itemId
+                it[userId] = uid
+                it[WishlistItems.listId] = listId
+                it[name] = "REEBOK shoes"
+                it[url] = "https://www.flipkart.com/p/itm1"
+                it[normalizedUrl] = "https://www.flipkart.com/p/itm1"
+                it[productHash] = hash
+                it[currentPrice] = price?.let(::BigDecimal)
+                it[initialPrice] = price?.let(::BigDecimal)
+                it[WishlistItems.currency] = currency
+                it[createdAt] = created
+                it[updatedAt] = created
+            }
+        }
+        return itemId
+    }
+
+    private fun row(id: Uuid) = transaction(db) { WishlistItems.selectAll().where { WishlistItems.id eq id }.single() }
+    private fun price(id: Uuid) = row(id)[WishlistItems.currentPrice]
+    private fun historyOf(id: Uuid) = transaction(db) {
+        PriceHistory.selectAll().where { PriceHistory.itemId eq id }.map { it[PriceHistory.price] }
+    }
+    private fun productPrice(hash: String) = transaction(db) {
+        ProductPrices.selectAll().where { ProductPrices.productHash eq hash }.singleOrNull()
+    }
+
+    private fun observed(
+        itemId: Uuid,
+        price: Double?,
+        currency: String? = "INR",
+        at: OffsetDateTime = now,
+        source: ObservationSource = ObservationSource.CHECK,
+    ) = PriceObservation(itemId, price, currency, at, source)
+
+    private fun report(uid: String, vararg observations: PriceObservation) = runBlocking { service.report(uid, observations.toList()) }
+
+    // Sharing
+
+    @Test
+    fun `a price one phone read reaches everyone tracking the product, and drops are pushed`() {
+        val alice = user("alice-phone", "alice-tablet")
+        val bob = user("bob-phone")
+        val aliceItem = item(alice, price = "3000.00")
+        val bobItem = item(bob, price = "3199.00")
+        val bobSeq = row(bobItem)[WishlistItems.changeSeq]
+
+        assertEquals(1, report(alice, observed(aliceItem, 2899.0)))
+
+        assertEquals(BigDecimal("2899.00"), price(aliceItem))
+        assertEquals(BigDecimal("2899.00"), price(bobItem))
+        assertEquals(BigDecimal("3199.00"), row(bobItem)[WishlistItems.previousPrice])
+        assertEquals(listOf(BigDecimal("2899.00")), historyOf(bobItem))
+        assertTrue(row(bobItem)[WishlistItems.changeSeq] != bobSeq, "Bob's devices sync the new price")
+
+        val byUser = sent.associateBy { it.data["uid"] }
+        assertEquals(setOf(alice, bob), byUser.keys)
+        assertEquals("3199.00", byUser[bob]!!.data["oldPrice"])
+        assertEquals("2899.00", byUser[bob]!!.data["newPrice"])
+        assertEquals(bobItem.toString(), byUser[bob]!!.data["itemId"])
+        // Alice's own phone already applied it at this time: the push is stale there and only her
+        // other devices show it (the app's PriceDropHandler).
+        assertEquals(listOf("alice-phone", "alice-tablet"), byUser[alice]!!.tokens.sorted())
+        assertEquals(clock.toEpochMilli().toString(), byUser[alice]!!.data["checkedAt"])
+
+        val product = productPrice("shoe")!!
+        assertEquals(BigDecimal("2899.00"), product[ProductPrices.price])
+        assertEquals(alice, product[ProductPrices.observedBy])
+        assertEquals("CHECK", product[ProductPrices.observationSource])
+    }
+
+    @Test
+    fun `the check reaches devices as a successful check`() {
+        val alice = user()
+        val bob = user()
+        val aliceItem = item(alice)
+        val bobItem = item(bob, price = "3500.00")
+        transaction(db) { WishlistItems.update({ WishlistItems.id eq bobItem }) { it[checkFailures] = 2 } }
+        report(alice, observed(aliceItem, 2899.0))
+        assertEquals(0, row(bobItem)[WishlistItems.checkFailures])
+        val synced = runBlocking { SyncRepository(db).changes(bob, since = 0, limit = 100) }.items.single()
+        assertEquals(clock.toEpochMilli(), synced.lastCheckedAt)
+    }
+
+    @Test
+    fun `rises are shared without a push, unchanged prices change nothing`() {
+        val alice = user("a")
+        val bob = user("b")
+        val aliceItem = item(alice, price = "2899.00")
+        val bobItem = item(bob, price = "2899.00")
+        val seq = row(bobItem)[WishlistItems.changeSeq]
+
+        report(alice, observed(aliceItem, 2899.0))
+        assertEquals(seq, row(bobItem)[WishlistItems.changeSeq])
+        assertEquals(emptyList(), historyOf(bobItem))
+
+        clock = clock.plusSeconds(3600)
+        report(alice, observed(aliceItem, 3299.0, at = now))
+        assertEquals(BigDecimal("3299.00"), price(bobItem))
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun `other currencies and misreads don't reach an item, bought and deleted items are left alone`() {
+        val alice = user()
+        val aliceItem = item(alice, price = "3199.00")
+        val dollars = item(user("d"), currency = "USD", price = "40.00")
+        val bought = item(user("b"))
+        val deleted = item(user("x"))
+        transaction(db) {
+            WishlistItems.update({ WishlistItems.id eq bought }) { it[isPurchased] = true }
+            WishlistItems.update({ WishlistItems.id eq deleted }) { it[deletedAt] = now }
+        }
+
+        report(alice, observed(aliceItem, 2899.0))
+        assertEquals(BigDecimal("40.00"), price(dollars))
+        assertEquals(BigDecimal("3199.00"), price(bought))
+        assertEquals(BigDecimal("3199.00"), price(deleted))
+
+        clock = clock.plusSeconds(3600)
+        report(alice, observed(aliceItem, 149.0, at = now)) // a "₹149/month" EMI line
+        assertEquals(BigDecimal("2899.00"), price(aliceItem))
+    }
+
+    @Test
+    fun `a phone can only report for its own items`() {
+        val alice = user()
+        val mallory = user("m")
+        val aliceItem = item(alice)
+        assertEquals(0, report(mallory, observed(aliceItem, 1000.0)))
+        assertEquals(BigDecimal("3199.00"), price(aliceItem))
+        assertNull(productPrice("shoe"))
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun `a page without a price counts as a check but changes no price`() {
+        val alice = user()
+        val aliceItem = item(alice)
+        val bobItem = item(user())
+        assertEquals(1, report(alice, observed(aliceItem, null, currency = null)))
+        assertEquals(BigDecimal("3199.00"), price(bobItem))
+        assertEquals(clock.toEpochMilli(), row(bobItem)[WishlistItems.lastCheckedAt]!!.toInstant().toEpochMilli())
+        assertNull(productPrice("shoe")!![ProductPrices.price])
+    }
+
+    @Test
+    fun `an older reading never replaces a newer one`() {
+        val alice = user()
+        val aliceItem = item(alice)
+        report(alice, observed(aliceItem, 2899.0))
+        report(alice, observed(aliceItem, 2999.0, at = now.minusHours(2)))
+        val product = productPrice("shoe")!!
+        assertEquals(BigDecimal("2899.00"), product[ProductPrices.price])
+        assertEquals(clock.toEpochMilli(), product[ProductPrices.observedAt].toInstant().toEpochMilli())
+    }
+
+    @Test
+    fun `readings from a long-offline phone, from the future, or over the daily cap are handled`() {
+        val alice = user()
+        val aliceItem = item(alice)
+        assertEquals(0, report(alice, observed(aliceItem, 2899.0, at = now.minusDays(8))))
+
+        report(alice, observed(aliceItem, 2899.0, at = now.plusDays(1)))
+        assertEquals(clock.toEpochMilli(), productPrice("shoe")!![ProductPrices.observedAt].toInstant().toEpochMilli(), "clamped to now")
+
+        limits = PriceCheckLimits(dailyObservations = 3)
+        val other = item(alice, hash = "other")
+        assertEquals(2, report(alice, observed(other, 100.0), observed(other, 100.0), observed(other, 100.0)))
+        assertEquals(0, report(alice, observed(other, 100.0)))
+        clock = clock.plusSeconds(24 * 3600) // a new day
+        assertEquals(1, report(alice, observed(other, 100.0, at = now)))
+    }
+
+    // What's due
+
+    @Test
+    fun `items whose product a phone read lately aren't due`() {
+        val alice = user()
+        val bob = user()
+        val read = item(alice)
+        val bobSame = item(bob)
+        val bobOther = item(bob, hash = "other")
+        val bobUnhashed = item(bob, hash = null)
+
+        report(alice, observed(read, 2899.0))
+        assertEquals(setOf(bobOther, bobUnhashed), runBlocking { service.dueItems(bob) }.toSet())
+
+        clock = clock.plusSeconds(21 * 3600)
+        assertEquals(setOf(bobSame, bobOther, bobUnhashed), runBlocking { service.dueItems(bob) }.toSet())
+    }
+
+    // "Check prices" button
+
+    @Test
+    fun `check prices is once per 12 hours per account, even from two devices at once`() = runBlocking {
+        val alice = user()
+        val first = coroutineScope { (1..2).map { async { service.takeManualCheck(alice) } }.awaitAll() }
+        assertEquals(1, first.count { it.granted })
+        first.forEach { assertEquals(now.plusHours(12).toInstant(), it.nextAllowedAt.toInstant()) }
+
+        clock = clock.plusSeconds(11 * 3600)
+        assertEquals(false, service.takeManualCheck(alice).granted)
+        clock = clock.plusSeconds(3600)
+        assertEquals(true, service.takeManualCheck(alice).granted)
+        assertEquals(true, service.takeManualCheck(user()).granted, "per account")
+    }
+}

@@ -4,6 +4,7 @@ import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.javatime.CurrentTimestampWithTimeZone
+import org.jetbrains.exposed.v1.javatime.date
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 /*
@@ -25,6 +26,11 @@ object Users : Table("users") {
     val displayName = varchar("display_name", 255).nullable()
     val createdAt = timestampWithTimeZone("created_at").databaseGenerated()
     val lastSeenAt = timestampWithTimeZone("last_seen_at").databaseGenerated()
+    /** Last use of the app's "Check prices" button (V6): once per 12 hours per account. */
+    val lastManualCheckAt = timestampWithTimeZone("last_manual_check_at").nullable()
+    /** Day [observationCount] counts price observations for (V6), for the daily cap. */
+    val observationDay = date("observation_day").nullable()
+    val observationCount = integer("observation_count").default(0)
 
     override val primaryKey = PrimaryKey(id)
 }
@@ -95,6 +101,19 @@ object PriceHistory : Table("price_history") {
     val recordedAt = timestampWithTimeZone("recorded_at").defaultExpression(CurrentTimestampWithTimeZone)
 
     override val primaryKey = PrimaryKey(id)
+}
+
+/** Latest page price per product as a phone read it (V6); null price: the page showed none. */
+object ProductPrices : Table("product_prices") {
+    val productHash = varchar("product_hash", 64)
+    val price = decimal("price", 12, 2).nullable()
+    val currency = varchar("currency", 10).nullable()
+    val observedAt = timestampWithTimeZone("observed_at")
+    val observedBy = optFk("observed_by", Users.id, ReferenceOption.SET_NULL)
+    /** [com.sbdev.project.wishvault.api.prices.ObservationSource] name. */
+    val observationSource = varchar("source", 10)
+
+    override val primaryKey = PrimaryKey(productHash)
 }
 
 object FcmTokens : Table("fcm_tokens") {

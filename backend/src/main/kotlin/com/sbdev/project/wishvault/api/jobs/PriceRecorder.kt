@@ -32,7 +32,7 @@ data class PriceDrop(
 )
 
 /**
- * Applies a price the sweep found to an item, comparing with the same rules as the app
+ * Applies a price found on a product page (by the sweep, or by a phone) to an item, comparing with the same rules as the app
  * (product-parsing's [PriceCheckRules]).
  *
  * A change updates `current_price` / `previous_price`, appends `price_history`, and counts as a
@@ -42,11 +42,15 @@ data class PriceDrop(
 class PriceRecorder(private val db: Database) {
 
     /** Returns the drop to announce, or null when there's nothing to tell the user. */
-    suspend fun apply(item: ClaimedItem, found: FetchResult.Found, checkedAt: OffsetDateTime): PriceDrop? = db.query {
-        Users.select(Users.id).where { Users.id eq item.userId }.forUpdate(ForUpdateOption.ForUpdate).singleOrNull()
+    suspend fun apply(item: ClaimedItem, found: FetchResult.Found, checkedAt: OffsetDateTime): PriceDrop? =
+        apply(item.id, item.userId, found, checkedAt)
+
+    /** As above, for item [itemId] of user [userId] (e.g. a price a phone read for the product). */
+    suspend fun apply(itemId: Uuid, userId: String, found: FetchResult.Found, checkedAt: OffsetDateTime): PriceDrop? = db.query {
+        Users.select(Users.id).where { Users.id eq userId }.forUpdate(ForUpdateOption.ForUpdate).singleOrNull()
             ?: return@query null // account deleted meanwhile
-        // Read again under the lock: the user may have edited, bought or deleted it since the claim.
-        val row = WishlistItems.selectAll().where { WishlistItems.id eq item.id }
+        // Read again under the lock: the user may have edited, bought or deleted it since.
+        val row = WishlistItems.selectAll().where { WishlistItems.id eq itemId }
             .forUpdate(ForUpdateOption.ForUpdate).singleOrNull() ?: return@query null
         if (row[WishlistItems.deletedAt] != null || row[WishlistItems.isPurchased] ||
             row[WishlistItems.status] != ItemStatus.ACTIVE.name
@@ -54,7 +58,7 @@ class PriceRecorder(private val db: Database) {
 
         val itemCurrency = row[WishlistItems.currency]
         if (itemCurrency != null && !PriceCheckRules.accepts(PagePrice(found.price, found.currency), itemCurrency)) {
-            log.info("Item {}: page price is in {}, the item in {}; ignored", item.id, found.currency, itemCurrency)
+            log.info("Item {}: page price is in {}, the item in {}; ignored", itemId, found.currency, itemCurrency)
             return@query null
         }
         val observed = money(found.price)
@@ -63,31 +67,31 @@ class PriceRecorder(private val db: Database) {
 
         if (current == null) {
             // A wish saved without a price: the page gives it one. Nothing dropped.
-            WishlistItems.update({ WishlistItems.id eq item.id }) {
+            WishlistItems.update({ WishlistItems.id eq itemId }) {
                 it[currentPrice] = observed
                 it[initialPrice] = row[WishlistItems.initialPrice] ?: observed
                 it[WishlistItems.updatedAt] = updatedAt
             }
-            history(item.id, observed, checkedAt)
+            history(itemId, observed, checkedAt)
             return@query null
         }
         if (observed < current.multiply(MIN_PLAUSIBLE_RATIO)) {
             // More likely a misread (an EMI amount, an accessory's price) than a 90% sale.
-            log.warn("Item {}: page price {} is implausibly far below {}; ignored", item.id, observed, current)
+            log.warn("Item {}: page price {} is implausibly far below {}; ignored", itemId, observed, current)
             return@query null
         }
 
         when (PriceCheckRules.evaluate(current.toDouble(), observed.toDouble())) {
             PriceChange.UNCHANGED, PriceChange.NOT_FOUND -> null
             PriceChange.DROPPED, PriceChange.INCREASED -> {
-                WishlistItems.update({ WishlistItems.id eq item.id }) {
+                WishlistItems.update({ WishlistItems.id eq itemId }) {
                     it[currentPrice] = observed
                     it[previousPrice] = current
                     it[WishlistItems.updatedAt] = updatedAt
                 }
-                history(item.id, observed, checkedAt)
+                history(itemId, observed, checkedAt)
                 if (observed < current) {
-                    PriceDrop(item.userId, item.id, current, observed, itemCurrency ?: found.currency, checkedAt)
+                    PriceDrop(userId, itemId, current, observed, itemCurrency ?: found.currency, checkedAt)
                 } else {
                     null
                 }
