@@ -199,11 +199,15 @@
     <string name="restore_confirm_message">Your current lists, items and categories will be replaced by the backup, on this phone and on your other devices. Photos taken in the app aren\'t included in backups.</string>
     <string name="msg_failed">Something went wrong: %1$s</string>
     <string name="settings_debug">Developer</string>
+    <string name="action_check_prices">Check prices</string>
+    <string name="check_prices_again_at">Again at %1$s</string>
+    <string name="msg_price_check_started">Checking prices. You\'ll get a notification for any drop.</string>
+    <string name="msg_price_check_too_soon">Prices were checked recently. You can check again at %1$s.</string>
+    <string name="msg_price_check_offline">Couldn\'t reach WishVault. Try again when you\'re online.</string>
     <string name="debug_check_prices">Check prices now</string>
     <string name="debug_check_prices_desc">Re-read the price of every item with a product link</string>
     <string name="debug_simulate_drop">Simulate a price drop</string>
     <string name="debug_simulate_drop_desc">Take 10% off one item, as a real price drop would</string>
-    <string name="msg_price_check_started">Price check started</string>
     <string name="msg_simulated_drop">%1$s dropped to %2$s</string>
     <string name="msg_nothing_to_simulate">Add an item to your wishlist first</string>
     <plurals name="msg_backup_saved">

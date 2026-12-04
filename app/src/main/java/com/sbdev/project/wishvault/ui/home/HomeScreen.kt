@@ -1,5 +1,9 @@
 package com.sbdev.project.wishvault.ui.home
 
+import com.sbdev.project.wishvault.domain.pricecheck.ManualCheckResult
+import androidx.compose.material.icons.outlined.Refresh
+import android.text.format.DateUtils
+import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -135,6 +139,7 @@ fun HomeRoot(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val nextPriceCheckAt by viewModel.nextPriceCheckAt.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -144,6 +149,9 @@ fun HomeRoot(
     val undo = stringResource(R.string.action_undo)
     val shareTitle = stringResource(R.string.action_share_list)
     val alertDismissedMsg = stringResource(R.string.msg_drop_alert_dismissed)
+    val checkStartedMsg = stringResource(R.string.msg_price_check_started)
+    val checkTooSoonMsg = stringResource(R.string.msg_price_check_too_soon)
+    val checkOfflineMsg = stringResource(R.string.msg_price_check_offline)
     val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(Unit) {
@@ -163,6 +171,15 @@ fun HomeRoot(
                 is HomeEvent.ShareText -> {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, event.text)
                     context.startActivity(Intent.createChooser(send, shareTitle))
+                }
+                is HomeEvent.PriceCheck -> {
+                    snackbar.currentSnackbarData?.dismiss()
+                    val msg = when (val result = event.result) {
+                        is ManualCheckResult.Started -> checkStartedMsg
+                        is ManualCheckResult.TooSoon -> checkTooSoonMsg.format(checkTime(context, result.nextAllowedAt))
+                        ManualCheckResult.Offline -> checkOfflineMsg
+                    }
+                    snackbar.showSnackbar(msg, duration = SnackbarDuration.Long)
                 }
                 is HomeEvent.DropAlertDismissed -> {
                     snackbar.currentSnackbarData?.dismiss()
@@ -200,7 +217,16 @@ fun HomeRoot(
         onOpenLists = onOpenLists,
         onOpenStats = onOpenStats,
         onOpenSettings = onOpenSettings,
+        nextPriceCheckAt = nextPriceCheckAt,
+        onCheckPrices = viewModel::onCheckPrices,
     )
+}
+
+/** e.g. "6:30 PM", or "Sat 6:30 AM" when it isn't today. */
+private fun checkTime(context: Context, at: Long): String {
+    val today = DateUtils.isToday(at)
+    val flags = DateUtils.FORMAT_SHOW_TIME or if (today) 0 else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+    return DateUtils.formatDateTime(context, at, flags)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -227,6 +253,8 @@ fun HomeScreen(
     onOpenLists: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit,
+    nextPriceCheckAt: Long? = null,
+    onCheckPrices: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val gridState = rememberLazyGridState()
@@ -241,7 +269,7 @@ fun HomeScreen(
                     IconButton(onClick = onOpenStats) {
                         Icon(Icons.Outlined.BarChart, stringResource(R.string.title_stats))
                     }
-                    OverflowMenu(onShareList, onOpenCategories, onOpenLists, onOpenSettings)
+                    OverflowMenu(onShareList, onOpenCategories, onOpenLists, onOpenSettings, nextPriceCheckAt, onCheckPrices)
                 },
                 scrollBehavior = scrollBehavior,
             )
@@ -417,11 +445,32 @@ private fun OverflowMenu(
     onOpenCategories: () -> Unit,
     onOpenLists: () -> Unit,
     onOpenSettings: () -> Unit,
+    nextPriceCheckAt: Long?,
+    onCheckPrices: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Box {
         IconButton(onClick = { expanded = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more_options)) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            // Read when the menu opens, so a slot that has come round shows as available.
+            val waitUntil = nextPriceCheckAt?.takeIf { it > System.currentTimeMillis() }
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(stringResource(R.string.action_check_prices))
+                        if (waitUntil != null) {
+                            Text(
+                                stringResource(R.string.check_prices_again_at, checkTime(context, waitUntil)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
+                onClick = { expanded = false; onCheckPrices() },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_share_list)) },
                 leadingIcon = { Icon(Icons.Outlined.Share, null) },
