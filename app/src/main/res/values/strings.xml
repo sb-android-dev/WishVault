@@ -206,10 +206,6 @@
     <string name="msg_price_check_offline">Couldn\'t reach WishVault. Try again when you\'re online.</string>
     <string name="debug_check_prices">Check prices now</string>
     <string name="debug_check_prices_desc">Re-read the price of every item with a product link</string>
-    <string name="debug_simulate_drop">Simulate a price drop</string>
-    <string name="debug_simulate_drop_desc">Take 10% off one item, as a real price drop would</string>
-    <string name="msg_simulated_drop">%1$s dropped to %2$s</string>
-    <string name="msg_nothing_to_simulate">Add an item to your wishlist first</string>
     <plurals name="msg_backup_saved">
         <item quantity="one">Backup saved (%1$d item)</item>
         <item quantity="other">Backup saved (%1$d items)</item>
