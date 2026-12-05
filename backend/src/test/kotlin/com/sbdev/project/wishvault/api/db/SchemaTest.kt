@@ -34,7 +34,7 @@ class SchemaTest {
     fun `Exposed mappings match the migrated schema`() {
         val drift = transaction(db) {
             MigrationUtils.statementsRequiredForDatabaseMigration(
-                Users, Wishlists, Categories, WishlistItems, PriceHistory, FcmTokens, JobRuns,
+                Users, Wishlists, Categories, WishlistItems, PriceHistory, FcmTokens, JobRuns, ProductPrices,
             )
         }.filterNot { statement ->
             // Indexes and CHECK constraints live only in the SQL migrations on purpose (partial

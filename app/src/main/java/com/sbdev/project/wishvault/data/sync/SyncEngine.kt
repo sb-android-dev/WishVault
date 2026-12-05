@@ -10,6 +10,7 @@ import com.sbdev.project.wishvault.data.remote.ApiError
 import com.sbdev.project.wishvault.data.remote.ApiResult
 import com.sbdev.project.wishvault.data.remote.CategoryDto
 import com.sbdev.project.wishvault.data.remote.ChangesResponse
+import com.sbdev.project.wishvault.data.remote.PriceObservationDto
 import com.sbdev.project.wishvault.data.remote.ItemDto
 import com.sbdev.project.wishvault.data.remote.SyncRemote
 import com.sbdev.project.wishvault.data.remote.WishlistDto
@@ -84,6 +85,7 @@ class SyncEngine @Inject constructor(
 
         val push = Counter()
         val failure = pushLists(push) ?: pushCategories(push) ?: pushItems(push) ?: pushDeletions(push)
+            ?: pushPriceObservations()
         if (failure != null) return SyncOutcome.Failed(failure)
 
         var downloaded = 0
@@ -267,6 +269,26 @@ class SyncEngine @Inject constructor(
         return null
     }
 
+    /**
+     * Reports the prices this phone read, oldest first, in batches. A batch the server rejects
+     * outright is dropped (retrying can't help); a retryable failure leaves the rest queued.
+     */
+    private suspend fun pushPriceObservations(): ApiError? {
+        while (true) {
+            val batch = db.syncDao.getObservations(OBSERVATION_BATCH)
+            if (batch.isEmpty()) return null
+            val dtos = batch.map { PriceObservationDto(it.itemUuid, it.price, it.currency, it.checkedAt, it.source) }
+            when (val result = remote.reportPrices(dtos)) {
+                is ApiResult.Success -> db.syncDao.removeObservations(batch.map { it.id })
+                is ApiResult.Failure -> {
+                    if (result.error.isRetryable) return result.error
+                    Log.w(TAG, "Price observations rejected: ${result.error}")
+                    db.syncDao.removeObservations(batch.map { it.id })
+                }
+            }
+        }
+    }
+
     private suspend fun pushDeletions(counter: Counter): ApiError? {
         for (deletion in db.syncDao.getDeletions()) {
             val result = when (SyncEntityType.valueOf(deletion.entityType)) {
@@ -374,6 +396,8 @@ class SyncEngine @Inject constructor(
     }
 
     private companion object {
+        /** Price observations per request (the server takes at most 50). */
+        const val OBSERVATION_BATCH = 50
         const val TAG = "SyncEngine"
         const val PAGE_SIZE = 500
     }

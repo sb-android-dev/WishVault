@@ -13,6 +13,7 @@ import coil3.request.crossfade
 import com.sbdev.project.wishvault.data.pricecheck.PriceCheckScheduler
 import com.sbdev.project.wishvault.data.push.PushScheduler
 import com.sbdev.project.wishvault.data.sync.SyncScheduler
+import com.sbdev.project.wishvault.di.ApplicationScope
 import com.sbdev.project.wishvault.domain.url.LinkResolutionScheduler
 import com.sbdev.project.wishvault.reminders.Notifications
 import com.sbdev.project.wishvault.widget.WidgetUpdater
@@ -20,6 +21,7 @@ import dagger.hilt.android.HiltAndroidApp
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 
 @HiltAndroidApp
 class WishListApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
@@ -30,6 +32,7 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
     @Inject lateinit var priceCheck: PriceCheckScheduler
     @Inject lateinit var sync: SyncScheduler
     @Inject lateinit var push: PushScheduler
+    @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -40,7 +43,7 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
         widgetUpdater.start()
         // Resolve short links saved offline, restored from backup, or migrated from older versions.
         linkResolution.schedulePending()
-        priceCheck.schedulePeriodic()
+        priceCheck.start(appScope)
         sync.start()
         push.start()
     }

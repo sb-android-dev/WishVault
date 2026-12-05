@@ -16,8 +16,9 @@ import java.util.UUID
         PriceHistoryEntity::class,
         PendingDeletionEntity::class,
         SyncStateEntity::class,
+        PendingPriceObservationEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class WishlistDatabase : RoomDatabase() {
@@ -33,7 +34,7 @@ abstract class WishlistDatabase : RoomDatabase() {
         const val DATABASE_NAME = "wish_list_db.db"
 
         val ALL_MIGRATIONS: Array<Migration> by lazy {
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
         }
     }
 }
@@ -56,6 +57,7 @@ suspend fun WishlistDatabase.clearAndSeed() = withTransaction {
     categoryDao.deleteAll()
     wishlistDao.deleteAll()
     syncDao.clearDeletions()
+    syncDao.clearObservations()
     syncDao.clearState()
     seedDefaults(openHelper.writableDatabase)
 }
@@ -263,6 +265,19 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `sync_state` (`id` INTEGER NOT NULL, `change_cursor` INTEGER NOT NULL, " +
                 "`account_uid` TEXT, PRIMARY KEY(`id`))"
+        )
+    }
+}
+
+/**
+ * Version 10: prices this phone read, queued for the server to share with everyone tracking the
+ * same product.
+ */
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `pending_price_observations` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`item_uuid` TEXT NOT NULL, `price` REAL, `currency` TEXT, `checked_at` INTEGER NOT NULL, `source` TEXT NOT NULL)"
         )
     }
 }

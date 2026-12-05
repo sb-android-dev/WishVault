@@ -93,6 +93,21 @@ data class PendingDeletionEntity(
     @ColumnInfo(name = "deleted_at") val deletedAt: Long,
 )
 
+/**
+ * A price this phone read on an item's product page, waiting to be reported to the server, which
+ * shares it with everyone tracking the product (v10). [price] null: the page showed none.
+ */
+@Entity(tableName = "pending_price_observations")
+data class PendingPriceObservationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "item_uuid") val itemUuid: String,
+    val price: Double?,
+    val currency: String?,
+    @ColumnInfo(name = "checked_at") val checkedAt: Long,
+    /** `CHECK` or `PREVIEW` (the link preview's price, kept when adding the item). */
+    val source: String,
+)
+
 /** Single-row sync bookkeeping (row [id] 0). */
 @Entity(tableName = "sync_state")
 data class SyncStateEntity(

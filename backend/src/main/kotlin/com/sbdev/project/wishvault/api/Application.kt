@@ -13,6 +13,7 @@ import com.sbdev.project.wishvault.api.plugins.configureStatusPages
 import com.sbdev.project.wishvault.api.plugins.userRateLimited
 import com.sbdev.project.wishvault.api.routes.healthRoutes
 import com.sbdev.project.wishvault.api.routes.jobRoutes
+import com.sbdev.project.wishvault.api.routes.priceRoutes
 import com.sbdev.project.wishvault.api.routes.syncRoutes
 import com.sbdev.project.wishvault.api.routes.userRoutes
 import io.ktor.server.application.Application
@@ -59,6 +60,7 @@ fun Application.module(vararg dependencies: Module) {
                 route("/api/v1") {
                     userRoutes(get(), get(), get())
                     syncRoutes(get(), get())
+                    priceRoutes(get())
                 }
             }
         }

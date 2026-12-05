@@ -13,6 +13,9 @@ import com.sbdev.project.wishvault.domain.model.SortOrder
 import com.sbdev.project.wishvault.domain.model.StatusFilter
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.Wishlist
+import com.sbdev.project.wishvault.domain.pricecheck.LastPriceCheck
+import com.sbdev.project.wishvault.domain.pricecheck.ManualCheckResult
+import com.sbdev.project.wishvault.domain.pricecheck.ManualPriceCheck
 import com.sbdev.project.wishvault.domain.model.WishlistSummary
 import com.sbdev.project.wishvault.domain.repository.CategoryRepository
 import com.sbdev.project.wishvault.domain.repository.SettingsRepository
@@ -63,6 +66,7 @@ sealed interface HomeEvent {
     data class PurchaseToggled(val itemId: Long, val name: String, val purchased: Boolean) : HomeEvent
     data class ShareText(val text: String) : HomeEvent
     data class DropAlertDismissed(val itemId: Long, val name: String) : HomeEvent
+    data class PriceCheck(val result: ManualCheckResult) : HomeEvent
 }
 
 private data class LocalFilters(
@@ -80,7 +84,25 @@ class HomeViewModel @Inject constructor(
     categoryRepository: CategoryRepository,
     private val settingsRepository: SettingsRepository,
     private val reminders: ReminderScheduler,
+    private val manualPriceCheck: ManualPriceCheck,
 ) : ViewModel() {
+
+    /** When "Check prices" can be used again; null: now. */
+    val nextPriceCheckAt: StateFlow<Long?> =
+        manualPriceCheck.nextAllowedAt.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The account's last price check, from any of its phones; null: none yet. */
+    val lastPriceCheck: StateFlow<LastPriceCheck?> =
+        manualPriceCheck.lastCheck.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The menu opened: get the account's latest from the server (another phone may have checked). */
+    fun onMenuOpened() {
+        viewModelScope.launch { manualPriceCheck.refresh() }
+    }
+
+    fun onCheckPrices() {
+        viewModelScope.launch { events.send(HomeEvent.PriceCheck(manualPriceCheck.request())) }
+    }
 
     private val filters = MutableStateFlow(LocalFilters())
     private val events = Channel<HomeEvent>(Channel.BUFFERED)

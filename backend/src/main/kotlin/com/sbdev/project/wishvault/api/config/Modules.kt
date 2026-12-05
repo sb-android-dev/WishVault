@@ -25,6 +25,9 @@ import com.sbdev.project.wishvault.api.jobs.SweepLauncher
 import com.sbdev.project.wishvault.api.jobs.SweepRepository
 import com.sbdev.project.wishvault.api.jobs.SweepResults
 import com.sbdev.project.wishvault.api.plugins.ProtectionConfig
+import com.sbdev.project.wishvault.api.prices.PriceCheckLimits
+import com.sbdev.project.wishvault.api.prices.PriceObservationRepository
+import com.sbdev.project.wishvault.api.prices.PriceObservationService
 import com.sbdev.project.wishvault.api.repository.DeviceRepository
 import com.sbdev.project.wishvault.api.repository.ExposedUserRepository
 import com.sbdev.project.wishvault.api.repository.SyncRepository
@@ -71,6 +74,15 @@ fun appModule(config: AppConfig) = module {
     single { DeviceRepository(get()) }
     single { AccountDeletion(get(), get(), get()) }
 
+    // Prices: phones read them, the server shares them and pushes drops.
+    single { PriceRecorder(get()) }
+    single<PushSender> {
+        getOrNull<FirebaseApp>()?.let { FcmPushSender(FirebaseMessaging.getInstance(it)) } ?: DisabledPushSender()
+    }
+    single { PriceDropNotifier(get(), get()) }
+    single { PriceObservationRepository(get()) }
+    single { PriceObservationService(get(), get(), get(), PriceCheckLimits(recheckAfter = config.sweep.recheckAfter)) }
+
     config.cron?.let { cron ->
         single { cron }
         single<CoroutineScope>(JOBS_SCOPE) { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
@@ -78,11 +90,6 @@ fun appModule(config: AppConfig) = module {
         single { JobRunRepository(get(), config.sweep.abandonedAfter) }
         single { SweepRepository(get()) }
         single<ProductPriceFetcher> { HttpProductPriceFetcher() }
-        single { PriceRecorder(get()) }
-        single<PushSender> {
-            getOrNull<FirebaseApp>()?.let { FcmPushSender(FirebaseMessaging.getInstance(it)) } ?: DisabledPushSender()
-        }
-        single { PriceDropNotifier(get(), get()) }
         single<SweepResults> { RecordingSweepResults(get(), get()) }
         single { StoreBackoff(config.sweep.storeBackoff, config.sweep.maxStoreBackoff) }
         single<PriceSweep> { DatabasePriceSweep(get(), get(), get(), get(), config.sweep, get()) }
