@@ -32,6 +32,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -163,6 +164,17 @@ class AccountApiTest {
             assertEquals(1, Wishlists.selectAll().where { Wishlists.userId eq other.uid }.count())
         }
         assertEquals(listOf(caller.uid), identity.deleted)
+    }
+
+    @Test
+    fun `only accounts switched on in the database are developers`() = testApplication {
+        setUp()
+        val caller = Caller(client)
+        fun developer() = runBlocking { Json.decodeFromString<MeResponse>(caller.send("GET", "/me").bodyAsText()).developer }
+        assertEquals(false, developer())
+
+        transaction(TestDatabase.db) { Users.update({ Users.id eq caller.uid }) { it[developer] = true } }
+        assertEquals(true, developer())
     }
 
     @Test

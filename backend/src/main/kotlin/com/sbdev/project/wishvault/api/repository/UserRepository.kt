@@ -15,6 +15,8 @@ data class UserProfile(
     val email: String?,
     val displayName: String?,
     val createdAt: OffsetDateTime,
+    /** Sees the app's Developer tools. */
+    val developer: Boolean = false,
 )
 
 interface UserRepository {
@@ -69,6 +71,7 @@ class ExposedUserRepository(private val db: Database) : UserRepository {
                 email = it[Users.email],
                 displayName = it[Users.displayName],
                 createdAt = it[Users.createdAt],
+                developer = it[Users.developer],
             )
         }
     }

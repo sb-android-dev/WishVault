@@ -15,6 +15,8 @@ data class MeDto(
     val displayName: String? = null,
     /** ISO-8601 instant. */
     val createdAt: String,
+    /** Shown the Developer tools in Settings (switched on per account on the server). */
+    val developer: Boolean = false,
 )
 
 @Serializable

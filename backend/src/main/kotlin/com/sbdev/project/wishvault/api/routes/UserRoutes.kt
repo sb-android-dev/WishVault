@@ -23,6 +23,8 @@ data class MeResponse(
     val displayName: String? = null,
     /** ISO-8601 instant. */
     val createdAt: String,
+    /** The app shows its Developer tools to this account. */
+    val developer: Boolean = false,
 )
 
 @Serializable
@@ -55,6 +57,7 @@ fun Route.userRoutes(users: UserRepository, devices: DeviceRepository, accounts:
                     email = profile.email,
                     displayName = profile.displayName,
                     createdAt = profile.createdAt.toInstant().toString(),
+                    developer = profile.developer,
                 )
             )
         }
