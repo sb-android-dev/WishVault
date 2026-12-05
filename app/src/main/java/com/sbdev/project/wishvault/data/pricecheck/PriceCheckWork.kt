@@ -26,6 +26,8 @@ import com.sbdev.project.wishvault.data.sync.SyncScheduler
 import com.sbdev.project.wishvault.domain.auth.AuthRepository
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.pricecheck.DailyCheckTime
+import com.sbdev.project.wishvault.domain.pricecheck.LastPriceCheck
+import com.sbdev.project.wishvault.domain.pricecheck.ManualPriceCheck
 import com.sbdev.project.wishvault.domain.pricecheck.PageRead
 import com.sbdev.project.wishvault.domain.pricecheck.PriceCheckRunner
 import com.sbdev.project.wishvault.domain.pricecheck.PriceReporter
@@ -143,6 +145,7 @@ class PriceCheckWorker @AssistedInject constructor(
     private val db: WishlistDatabase,
     private val sync: SyncScheduler,
     private val scheduler: PriceCheckScheduler,
+    private val priceChecks: ManualPriceCheck,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -176,8 +179,13 @@ class PriceCheckWorker @AssistedInject constructor(
         val summary = PriceCheckRunner(items, source, now = System::currentTimeMillis, onDrop = notifyDrop, reporter = reporter)
             .run(appCurrency = appCurrency, force = force, dueIds = if (force) null else serverDue())
         Log.i(TAG, "Price check: $summary")
-        // Upload what was read, so the server can share it.
-        if (summary.checked > 0) sync.syncNow(ExistingWorkPolicy.APPEND_OR_REPLACE)
+        if (summary.checked > 0) {
+            // Upload what was read, so the server can share it.
+            sync.syncNow(ExistingWorkPolicy.APPEND_OR_REPLACE)
+            // Shown under "Check prices" on the account's phones. A run that found nothing due
+            // (another phone read it all) isn't a check: that phone's stands.
+            priceChecks.checkFinished(LastPriceCheck(System.currentTimeMillis(), manual = force))
+        }
     }
 
     /** The items the server says no phone has read lately; null (check by local times) if it can't be asked. */

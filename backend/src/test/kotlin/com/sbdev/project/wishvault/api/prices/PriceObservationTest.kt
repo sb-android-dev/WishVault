@@ -281,4 +281,35 @@ class PriceObservationTest {
         assertEquals(true, service.takeManualCheck(alice).granted)
         assertEquals(true, service.takeManualCheck(user()).granted, "per account")
     }
+
+    // Last price check
+
+    @Test
+    fun `the last check from any phone is kept, an older report doesn't replace it`() = runBlocking {
+        val alice = user()
+        assertEquals(PriceCheckStatus(null, null, null), service.checkStatus(alice))
+
+        service.recordCheck(alice, CheckKind.AUTO, now.minusHours(1))
+        service.recordCheck(alice, CheckKind.MANUAL, now.minusHours(2)) // a slower phone, reporting late
+        assertEquals(PriceCheckStatus(now.minusHours(1), CheckKind.AUTO, null), service.checkStatus(alice).normalized())
+
+        service.recordCheck(alice, CheckKind.MANUAL, now.plusHours(5)) // a phone with its clock ahead
+        assertEquals(PriceCheckStatus(now, CheckKind.MANUAL, null), service.checkStatus(alice).normalized())
+
+        service.recordCheck(alice, CheckKind.AUTO, now.minusDays(30)) // ignored
+        assertEquals(CheckKind.MANUAL, service.checkStatus(alice).lastCheckKind)
+    }
+
+    @Test
+    fun `the status says when check prices comes back`() = runBlocking {
+        val alice = user()
+        service.takeManualCheck(alice)
+        assertEquals(now.plusHours(12).toInstant(), service.checkStatus(alice).nextManualCheckAt?.toInstant())
+        clock = clock.plusSeconds(12 * 3600)
+        assertEquals(null, service.checkStatus(alice).nextManualCheckAt)
+    }
+
+    private fun PriceCheckStatus.normalized() = copy(
+        lastCheckAt = lastCheckAt?.toInstant()?.truncatedTo(java.time.temporal.ChronoUnit.MILLIS)?.atOffset(ZoneOffset.UTC),
+    )
 }

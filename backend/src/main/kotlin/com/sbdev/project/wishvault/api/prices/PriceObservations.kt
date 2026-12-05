@@ -15,6 +15,13 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.toJavaDuration
 import kotlin.uuid.Uuid
 
+/** The account's last price check from any phone, and the next "Check prices" slot (null: now). */
+data class PriceCheckStatus(
+    val lastCheckAt: OffsetDateTime?,
+    val lastCheckKind: CheckKind?,
+    val nextManualCheckAt: OffsetDateTime?,
+)
+
 /** Limits on phone price checks. */
 data class PriceCheckLimits(
     /** A product read by any phone within this is not due again (`PRICE_RECHECK_HOURS`). */
@@ -78,6 +85,20 @@ class PriceObservationService(
     /** Takes the account's "Check prices" slot, once per [PriceCheckLimits.manualCooldown]. */
     suspend fun takeManualCheck(uid: String): ManualCheck =
         repository.takeManualCheck(uid, time(), limits.manualCooldown.toJavaDuration())
+
+    /** Records a price check [uid]'s phone finished at [finishedAt] (clamped to now; very old ones ignored). */
+    suspend fun recordCheck(uid: String, kind: CheckKind, finishedAt: OffsetDateTime) {
+        val time = time()
+        if (!finishedAt.isAfter(time.minus(limits.maxAge.toJavaDuration()))) return
+        repository.recordCheck(uid, minOf(finishedAt, time).truncatedTo(ChronoUnit.MILLIS), kind)
+    }
+
+    /** The account's last price check, and when "Check prices" can next be used (null: now). */
+    suspend fun checkStatus(uid: String): PriceCheckStatus {
+        val stored = repository.checkStatus(uid)
+        val nextManual = stored.lastManualCheckAt?.plus(limits.manualCooldown.toJavaDuration())?.takeIf { it.isAfter(time()) }
+        return PriceCheckStatus(stored.lastCheckAt, stored.lastCheckKind, nextManual)
+    }
 
     private fun time(): OffsetDateTime = now().truncatedTo(ChronoUnit.MILLIS).atOffset(ZoneOffset.UTC)
 

@@ -21,4 +21,10 @@ interface PriceRemote {
 
     /** Takes the account's "Check prices" slot (once per 12 hours, shared by its devices). */
     suspend fun takeManualCheck(): ApiResult<ManualCheckResponse>
+
+    /** A price check this phone finished, so the account's other phones show it. */
+    suspend fun reportCheck(manual: Boolean, finishedAt: Long): ApiResult<Unit>
+
+    /** The account's last price check and next "Check prices" slot. */
+    suspend fun checkStatus(): ApiResult<PriceCheckStatusResponse>
 }

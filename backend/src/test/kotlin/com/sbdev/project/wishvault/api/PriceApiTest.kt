@@ -6,6 +6,7 @@ import com.sbdev.project.wishvault.api.config.appModule
 import com.sbdev.project.wishvault.api.model.DueItemsResponse
 import com.sbdev.project.wishvault.api.model.ItemBody
 import com.sbdev.project.wishvault.api.model.ManualCheckResponse
+import com.sbdev.project.wishvault.api.model.PriceCheckStatusResponse
 import com.sbdev.project.wishvault.api.model.PriceObservationsResult
 import com.sbdev.project.wishvault.api.model.WishlistBody
 import io.ktor.client.HttpClient
@@ -100,6 +101,13 @@ class PriceApiTest {
         assertEquals(true, first.granted)
         assertEquals(false, second.granted)
         assertEquals(first.nextAllowedAt, second.nextAllowedAt)
+
+        val finished = System.currentTimeMillis()
+        assertEquals(HttpStatusCode.NoContent, alice.send("POST", "/prices/checks", """{"kind":"MANUAL","finishedAt":$finished}""").status)
+        val status = alice.send("GET", "/prices/status").decodeOk<PriceCheckStatusResponse>()
+        assertEquals(PriceCheckStatusResponse(finished, "MANUAL", first.nextAllowedAt), status)
+        assertEquals(PriceCheckStatusResponse(), bob.send("GET", "/prices/status").decodeOk<PriceCheckStatusResponse>())
+        assertEquals(HttpStatusCode.BadRequest, alice.send("POST", "/prices/checks", """{"kind":"SOMETIMES","finishedAt":$finished}""").status)
     }
 
     @Test

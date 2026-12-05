@@ -41,6 +41,22 @@ data class PriceObservation(
     val source: ObservationSource,
 )
 
+/** What started a phone's price check. */
+enum class CheckKind {
+    /** The daily check. */
+    AUTO,
+
+    /** The "Check prices" button. */
+    MANUAL,
+}
+
+/** The account's last price check (from any phone) and its "Check prices" slot, as stored. */
+data class CheckStatus(
+    val lastCheckAt: OffsetDateTime?,
+    val lastCheckKind: CheckKind?,
+    val lastManualCheckAt: OffsetDateTime?,
+)
+
 /** Outcome of asking for the account's "Check prices" slot. */
 data class ManualCheck(val granted: Boolean, val nextAllowedAt: OffsetDateTime)
 
@@ -144,4 +160,22 @@ class PriceObservationRepository(private val db: Database) {
     private fun tracked() =
         WishlistItems.deletedAt.isNull() and (WishlistItems.isPurchased eq false) and
             (WishlistItems.status eq ItemStatus.ACTIVE.name)
+
+    /** Records a price check [uid]'s phone finished at [at], unless a later one is already stored. */
+    suspend fun recordCheck(uid: String, at: OffsetDateTime, kind: CheckKind) = db.query {
+        Users.update({ (Users.id eq uid) and (Users.lastCheckAt.isNull() or (Users.lastCheckAt less at)) }) {
+            it[lastCheckAt] = at
+            it[lastCheckKind] = kind.name
+        }
+    }
+
+    suspend fun checkStatus(uid: String): CheckStatus = db.query {
+        val row = Users.select(Users.lastCheckAt, Users.lastCheckKind, Users.lastManualCheckAt)
+            .where { Users.id eq uid }.singleOrNull()
+        CheckStatus(
+            lastCheckAt = row?.get(Users.lastCheckAt),
+            lastCheckKind = row?.get(Users.lastCheckKind)?.let { kind -> CheckKind.entries.firstOrNull { it.name == kind } },
+            lastManualCheckAt = row?.get(Users.lastManualCheckAt),
+        )
+    }
 }

@@ -3,10 +3,13 @@ package com.sbdev.project.wishvault.api.routes
 import com.sbdev.project.wishvault.api.model.ApiException
 import com.sbdev.project.wishvault.api.model.DueItemsResponse
 import com.sbdev.project.wishvault.api.model.ManualCheckResponse
+import com.sbdev.project.wishvault.api.model.PriceCheckRunBody
+import com.sbdev.project.wishvault.api.model.PriceCheckStatusResponse
 import com.sbdev.project.wishvault.api.model.PriceObservationDto
 import com.sbdev.project.wishvault.api.model.PriceObservationsBody
 import com.sbdev.project.wishvault.api.model.PriceObservationsResult
 import com.sbdev.project.wishvault.api.plugins.user
+import com.sbdev.project.wishvault.api.prices.CheckKind
 import com.sbdev.project.wishvault.api.prices.ObservationSource
 import com.sbdev.project.wishvault.api.prices.PriceObservation
 import com.sbdev.project.wishvault.api.prices.PriceObservationService
@@ -27,6 +30,8 @@ import kotlin.uuid.Uuid
  * - `POST /prices/observations`: prices the phone read; shared with everyone tracking the product.
  * - `GET /prices/due`: the caller's items no phone has read the product of lately.
  * - `POST /prices/manual-check`: takes the account's "Check prices" slot (once per 12 hours).
+ * - `POST /prices/checks`: a price check the phone finished (AUTO or MANUAL).
+ * - `GET /prices/status`: the account's last price check and next "Check prices" slot.
  */
 fun Route.priceRoutes(service: PriceObservationService) {
     route("/prices") {
@@ -38,6 +43,23 @@ fun Route.priceRoutes(service: PriceObservationService) {
         }
         get("/due") {
             call.respond(DueItemsResponse(service.dueItems(call.user.uid).map { it.toString() }))
+        }
+        post("/checks") {
+            val body = call.receive<PriceCheckRunBody>()
+            val kind = CheckKind.entries.firstOrNull { it.name == body.kind } ?: badRequest("kind must be AUTO or MANUAL")
+            if (body.finishedAt <= 0) badRequest("finishedAt must be epoch millis")
+            service.recordCheck(call.user.uid, kind, Instant.ofEpochMilli(body.finishedAt).atOffset(ZoneOffset.UTC))
+            call.respond(HttpStatusCode.NoContent)
+        }
+        get("/status") {
+            val status = service.checkStatus(call.user.uid)
+            call.respond(
+                PriceCheckStatusResponse(
+                    lastCheckAt = status.lastCheckAt?.toInstant()?.toEpochMilli(),
+                    lastCheckKind = status.lastCheckKind?.name,
+                    nextManualCheckAt = status.nextManualCheckAt?.toInstant()?.toEpochMilli(),
+                )
+            )
         }
         post("/manual-check") {
             val slot = service.takeManualCheck(call.user.uid)

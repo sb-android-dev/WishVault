@@ -13,6 +13,7 @@ import com.sbdev.project.wishvault.domain.model.SortOrder
 import com.sbdev.project.wishvault.domain.model.StatusFilter
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.Wishlist
+import com.sbdev.project.wishvault.domain.pricecheck.LastPriceCheck
 import com.sbdev.project.wishvault.domain.pricecheck.ManualCheckResult
 import com.sbdev.project.wishvault.domain.pricecheck.ManualPriceCheck
 import com.sbdev.project.wishvault.domain.model.WishlistSummary
@@ -89,6 +90,15 @@ class HomeViewModel @Inject constructor(
     /** When "Check prices" can be used again; null: now. */
     val nextPriceCheckAt: StateFlow<Long?> =
         manualPriceCheck.nextAllowedAt.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The account's last price check, from any of its phones; null: none yet. */
+    val lastPriceCheck: StateFlow<LastPriceCheck?> =
+        manualPriceCheck.lastCheck.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The menu opened: get the account's latest from the server (another phone may have checked). */
+    fun onMenuOpened() {
+        viewModelScope.launch { manualPriceCheck.refresh() }
+    }
 
     fun onCheckPrices() {
         viewModelScope.launch { events.send(HomeEvent.PriceCheck(manualPriceCheck.request())) }

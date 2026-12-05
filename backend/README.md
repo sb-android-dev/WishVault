@@ -97,6 +97,8 @@ minute while the instance (and then Neon) wakes up.
 | `POST` | `/api/v1/prices/observations` | Prices the phone read `{observations: [{itemId, price, currency, checkedAt, source}]}` (at most 50); shared with everyone tracking the product. Returns `{accepted}` |
 | `GET` | `/api/v1/prices/due` | `{itemIds}`: the caller's items whose product no phone has read within `PRICE_RECHECK_HOURS` |
 | `POST` | `/api/v1/prices/manual-check` | Takes the account's "Check prices" slot: `{granted, nextAllowedAt}`, once per 12 hours |
+| `POST` | `/api/v1/prices/checks` | `{kind, finishedAt}`: a price check a phone finished (`AUTO` daily, `MANUAL` "Check prices"); 204 |
+| `GET` | `/api/v1/prices/status` | `{lastCheckAt, lastCheckKind, nextManualCheckAt}`: the account's last check from any phone, and when "Check prices" comes back (null: now) |
 | `POST` | `/internal/jobs/price-sweep` | Start a price sweep in the background: `202` at once. Needs `X-Cron-Secret` and an `Idempotency-Key`; `404` when `CRON_SECRET` is unset |
 
 ### Price checks (phones)
@@ -119,6 +121,9 @@ not from phones, so **phones check prices** and the server coordinates:
   devices show it.
 - "Check prices" in the app: `POST /prices/manual-check` grants it once per 12 hours per account
   (all devices share the slot).
+- Each phone reports a check it finished to `POST /prices/checks`; the app shows the account's
+  last one (time, and Auto or Manual) under "Check prices", from `GET /prices/status`. Phones only
+  check while signed in.
 
 ### Price sweep (server, off by default)
 

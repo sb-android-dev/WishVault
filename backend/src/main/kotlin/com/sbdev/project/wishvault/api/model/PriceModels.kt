@@ -35,3 +35,22 @@ data class ManualCheckResponse(
     /** When the button can be used again, epoch millis. */
     val nextAllowedAt: Long,
 )
+
+/** A price check a phone finished: `AUTO` (daily) or `MANUAL` ("Check prices"). */
+@Serializable
+data class PriceCheckRunBody(
+    val kind: String,
+    /** When the check finished, epoch millis. */
+    val finishedAt: Long,
+)
+
+/** What the app shows under "Check prices", for the whole account. */
+@Serializable
+data class PriceCheckStatusResponse(
+    /** The account's last price check from any phone, epoch millis; null: none yet. */
+    val lastCheckAt: Long? = null,
+    /** `AUTO` or `MANUAL`. */
+    val lastCheckKind: String? = null,
+    /** When "Check prices" can next be used, epoch millis; null: now. */
+    val nextManualCheckAt: Long? = null,
+)

@@ -201,6 +201,9 @@
     <string name="settings_debug">Developer</string>
     <string name="action_check_prices">Check prices</string>
     <string name="check_prices_again_at">Again at %1$s</string>
+    <string name="check_prices_last">Last checked %1$s · %2$s</string>
+    <string name="check_kind_auto">Auto</string>
+    <string name="check_kind_manual">Manual</string>
     <string name="msg_price_check_started">Checking prices. You\'ll get a notification for any drop.</string>
     <string name="msg_price_check_too_soon">Prices were checked recently. You can check again at %1$s.</string>
     <string name="msg_price_check_offline">Couldn\'t reach WishVault. Try again when you\'re online.</string>

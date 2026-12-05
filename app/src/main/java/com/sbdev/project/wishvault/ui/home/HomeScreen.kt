@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.ui.home
 
+import com.sbdev.project.wishvault.domain.pricecheck.LastPriceCheck
 import com.sbdev.project.wishvault.domain.pricecheck.ManualCheckResult
 import androidx.compose.material.icons.outlined.Refresh
 import android.text.format.DateUtils
@@ -140,6 +141,7 @@ fun HomeRoot(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val nextPriceCheckAt by viewModel.nextPriceCheckAt.collectAsStateWithLifecycle()
+    val lastPriceCheck by viewModel.lastPriceCheck.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -218,15 +220,21 @@ fun HomeRoot(
         onOpenStats = onOpenStats,
         onOpenSettings = onOpenSettings,
         nextPriceCheckAt = nextPriceCheckAt,
+        lastPriceCheck = lastPriceCheck,
         onCheckPrices = viewModel::onCheckPrices,
+        onMenuOpened = viewModel::onMenuOpened,
     )
 }
 
-/** e.g. "6:30 PM", or "Sat 6:30 AM" when it isn't today. */
+/** e.g. "6:30 PM"; "Sat 6:30 AM" when it isn't today; "28 Nov, 6:30 AM" when it's over 6 days away. */
 private fun checkTime(context: Context, at: Long): String {
-    val today = DateUtils.isToday(at)
-    val flags = DateUtils.FORMAT_SHOW_TIME or if (today) 0 else DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
-    return DateUtils.formatDateTime(context, at, flags)
+    val farAway = kotlin.math.abs(at - System.currentTimeMillis()) > 6 * DateUtils.DAY_IN_MILLIS
+    val day = when {
+        DateUtils.isToday(at) -> 0
+        farAway -> DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
+        else -> DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+    }
+    return DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME or day)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -254,7 +262,9 @@ fun HomeScreen(
     onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit,
     nextPriceCheckAt: Long? = null,
+    lastPriceCheck: LastPriceCheck? = null,
     onCheckPrices: () -> Unit = {},
+    onMenuOpened: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val gridState = rememberLazyGridState()
@@ -269,7 +279,7 @@ fun HomeScreen(
                     IconButton(onClick = onOpenStats) {
                         Icon(Icons.Outlined.BarChart, stringResource(R.string.title_stats))
                     }
-                    OverflowMenu(onShareList, onOpenCategories, onOpenLists, onOpenSettings, nextPriceCheckAt, onCheckPrices)
+                    OverflowMenu(onShareList, onOpenCategories, onOpenLists, onOpenSettings, nextPriceCheckAt, lastPriceCheck, onCheckPrices, onMenuOpened)
                 },
                 scrollBehavior = scrollBehavior,
             )
@@ -446,12 +456,14 @@ private fun OverflowMenu(
     onOpenLists: () -> Unit,
     onOpenSettings: () -> Unit,
     nextPriceCheckAt: Long?,
+    lastPriceCheck: LastPriceCheck?,
     onCheckPrices: () -> Unit,
+    onMenuOpened: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Box {
-        IconButton(onClick = { expanded = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more_options)) }
+        IconButton(onClick = { expanded = true; onMenuOpened() }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more_options)) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             // Read when the menu opens, so a slot that has come round shows as available.
             val waitUntil = nextPriceCheckAt?.takeIf { it > System.currentTimeMillis() }
@@ -459,6 +471,14 @@ private fun OverflowMenu(
                 text = {
                     Column {
                         Text(stringResource(R.string.action_check_prices))
+                        if (lastPriceCheck != null) {
+                            val kind = stringResource(if (lastPriceCheck.manual) R.string.check_kind_manual else R.string.check_kind_auto)
+                            Text(
+                                stringResource(R.string.check_prices_last, checkTime(context, lastPriceCheck.at), kind),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (waitUntil != null) {
                             Text(
                                 stringResource(R.string.check_prices_again_at, checkTime(context, waitUntil)),

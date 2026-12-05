@@ -31,6 +31,9 @@ object Users : Table("users") {
     /** Day [observationCount] counts price observations for (V6), for the daily cap. */
     val observationDay = date("observation_day").nullable()
     val observationCount = integer("observation_count").default(0)
+    /** The account's last price check from any phone (V7), and whether it was AUTO or MANUAL. */
+    val lastCheckAt = timestampWithTimeZone("last_check_at").nullable()
+    val lastCheckKind = varchar("last_check_kind", 10).nullable()
 
     override val primaryKey = PrimaryKey(id)
 }

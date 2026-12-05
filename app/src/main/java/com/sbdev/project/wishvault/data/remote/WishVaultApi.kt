@@ -107,6 +107,16 @@ class WishVaultApi(
     override suspend fun takeManualCheck(): ApiResult<ManualCheckResponse> =
         send(request("prices", "manual-check").post(ByteArray(0).toRequestBody(null)).build(), ManualCheckResponse.serializer())
 
+    override suspend fun reportCheck(manual: Boolean, finishedAt: Long): ApiResult<Unit> = send(
+        request("prices", "checks")
+            .post(json(PriceCheckRunBody.serializer(), PriceCheckRunBody(if (manual) "MANUAL" else "AUTO", finishedAt)))
+            .build(),
+        null,
+    )
+
+    override suspend fun checkStatus(): ApiResult<PriceCheckStatusResponse> =
+        send(request("prices", "status").get().build(), PriceCheckStatusResponse.serializer())
+
     // --- Plumbing ------------------------------------------------------------------------------
 
     private suspend fun tombstone(collection: String, id: String, deletedAt: Long): ApiResult<Unit> {
