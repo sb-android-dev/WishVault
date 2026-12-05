@@ -8,7 +8,12 @@ import com.sbdev.project.wishvault.api.auth.TokenVerificationUnavailableExceptio
 import com.sbdev.project.wishvault.api.auth.TokenVerifier
 import com.sbdev.project.wishvault.api.auth.UserProvisioner
 import com.sbdev.project.wishvault.api.config.DatabaseFactory
+import com.sbdev.project.wishvault.api.jobs.DisabledPushSender
+import com.sbdev.project.wishvault.api.jobs.PriceDropNotifier
+import com.sbdev.project.wishvault.api.jobs.PriceRecorder
 import com.sbdev.project.wishvault.api.plugins.ProtectionConfig
+import com.sbdev.project.wishvault.api.prices.PriceObservationRepository
+import com.sbdev.project.wishvault.api.prices.PriceObservationService
 import com.sbdev.project.wishvault.api.repository.DeviceRepository
 import com.sbdev.project.wishvault.api.repository.SyncRepository
 import com.sbdev.project.wishvault.api.repository.SyncValidator
@@ -107,6 +112,13 @@ fun fakeModule(
     single { DeviceRepository(TestDatabase.db) }
     single<IdentityProvider> { FakeIdentityProvider() }
     single { AccountDeletion(get(), get(), get()) }
+    single {
+        PriceObservationService(
+            PriceObservationRepository(TestDatabase.db),
+            PriceRecorder(TestDatabase.db),
+            PriceDropNotifier(get(), DisabledPushSender()),
+        )
+    }
 }
 
 /** A syntactically valid service-account key with a freshly generated (useless) private key. */

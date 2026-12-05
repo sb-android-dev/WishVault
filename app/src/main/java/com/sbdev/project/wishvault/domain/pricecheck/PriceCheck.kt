@@ -6,48 +6,109 @@ import com.sbdev.project.wishvault.product.price.PriceCheckRules
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.repository.WishItemRepository
 import kotlinx.coroutines.delay
+import java.net.URI
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 
-/** Reads the current price of a product page (the Tier 1 extractor in the app). */
+/** What loading a product page gave. */
+sealed interface PageRead {
+    /** The page shows [price]. */
+    data class Found(val price: PagePrice) : PageRead
+
+    /** The page loaded but shows no price (e.g. out of stock). */
+    data object NoPrice : PageRead
+
+    /** The page couldn't be read: network error, or the shop refused (bot check). */
+    data object Failed : PageRead
+}
+
+/** Reads a product page (the app's extractor). */
 fun interface ProductPriceSource {
-    suspend fun currentPrice(url: String): PagePrice?
+    suspend fun read(url: String): PageRead
+}
+
+/** Where a price reading came from, as the server is told. */
+enum class PriceSource {
+    /** A price check (daily, or "Check prices"). */
+    CHECK,
+
+    /** The link preview's price, kept when the item was added. */
+    PREVIEW,
+}
+
+/**
+ * Hands a price this phone read on an item's page to the server, which shares it with everyone
+ * tracking the same product. [price] null: the page showed none.
+ */
+fun interface PriceReporter {
+    suspend fun report(itemId: Long, price: PagePrice?, checkedAt: Long, source: PriceSource)
 }
 
 /**
  * Checks the current price of items that are due, oldest check first. Network access is behind
  * [ProductPriceSource] so this runs on the JVM in tests.
  *
+ * Gentle with shops, since the requests come from the user's own connection: a random pause
+ * between pages ([pauseMs]), at most [MAX_ITEMS_PER_RUN] pages per run and [MAX_PER_STORE] per
+ * shop, and a shop whose pages fail [STORE_FAILURES] times in a row is left alone for the rest of
+ * the run (its items stay due).
+ *
  * [onDrop] is told of each drop found, with the item as it was before the check and the new
- * price (to notify the user); a failure there doesn't stop the run.
+ * price (to notify the user); [reporter] gets every page read, to share it. Failures in either
+ * don't stop the run.
  */
 class PriceCheckRunner(
     private val items: WishItemRepository,
     private val source: ProductPriceSource,
     private val now: () -> Long,
-    private val pauseBetweenRequestsMs: Long = 1_500,
+    private val pauseMs: () -> Long = { Random.nextLong(MIN_PAUSE_MS, MAX_PAUSE_MS + 1) },
     private val onDrop: suspend (item: WishItem, newPrice: Double) -> Unit = { _, _ -> },
+    private val reporter: PriceReporter = PriceReporter { _, _, _, _ -> },
 ) {
     data class Summary(val checked: Int, val dropped: Int, val increased: Int, val notFound: Int)
 
     /**
      * @param appCurrency used for items without their own currency.
-     * @param force check every eligible item regardless of when it was last checked.
-     * @param onlyServerBlocked only items the server reports it can't check (signed in: the
-     *   server checks the rest and pushes drops).
+     * @param force check every item with a link regardless of when it was last checked
+     *   ("Check prices").
+     * @param dueIds signed in: the items the server says are due (no phone read their product
+     *   lately); null checks the items this phone hasn't checked for [MIN_INTERVAL_MS].
      */
-    suspend fun run(appCurrency: String, force: Boolean = false, onlyServerBlocked: Boolean = false): Summary {
+    suspend fun run(appCurrency: String, force: Boolean = false, dueIds: Set<Long>? = null): Summary {
         val time = now()
-        val due = items.itemsDueForPriceCheck(
-            checkedBefore = if (force) time else time - MIN_INTERVAL_MS,
-            limit = MAX_ITEMS_PER_RUN,
-            onlyServerBlocked = onlyServerBlocked,
-        )
+        val checkedBefore = when {
+            force -> time
+            dueIds != null -> time - SERVER_DUE_GUARD_MS
+            else -> time - MIN_INTERVAL_MS
+        }
+        val candidates = items.itemsDueForPriceCheck(checkedBefore = checkedBefore, limit = CANDIDATES)
+            .filter { dueIds == null || it.id in dueIds }
+        val perStore = mutableMapOf<String?, Int>()
+        val due = candidates.filter { item ->
+            val store = storeOf(item.normalizedUrl)
+            val taken = perStore.getOrDefault(store, 0)
+            (taken < MAX_PER_STORE).also { if (it) perStore[store] = taken + 1 }
+        }.take(MAX_ITEMS_PER_RUN)
+
+        var checked = 0
         var dropped = 0
         var increased = 0
         var notFound = 0
-        due.forEachIndexed { index, item ->
-            if (index > 0) delay(pauseBetweenRequestsMs)
-            val observed = priceOf(item, appCurrency)
+        val failuresInRow = mutableMapOf<String?, Int>()
+        var requests = 0
+        for (item in due) {
+            val url = item.normalizedUrl
+            val store = storeOf(url)
+            if (store != null && failuresInRow.getOrDefault(store, 0) >= STORE_FAILURES) continue
+            val read = if (url == null) PageRead.Failed else {
+                if (requests++ > 0) delay(pauseMs())
+                readSafely(url)
+            }
+            failuresInRow[store] = if (read == PageRead.Failed) failuresInRow.getOrDefault(store, 0) + 1 else 0
+            if (read != PageRead.Failed) share(item, (read as? PageRead.Found)?.price, time)
+
+            val observed = (read as? PageRead.Found)?.price?.takeIf { PriceCheckRules.accepts(it, item.currency ?: appCurrency) }?.amount
+            checked++
             when (items.recordPriceCheck(item.id, observed, time)) {
                 PriceChange.DROPPED -> {
                     dropped++
@@ -58,33 +119,55 @@ class PriceCheckRunner(
                 PriceChange.UNCHANGED -> Unit
             }
         }
-        return Summary(due.size, dropped, increased, notFound)
+        return Summary(checked, dropped, increased, notFound)
     }
 
-    private suspend fun notifyDrop(item: WishItem, newPrice: Double) {
+    private suspend fun readSafely(url: String): PageRead = try {
+        source.read(url)
+    } catch (e: CancellationException) {
+        throw e // let WorkManager stop the run
+    } catch (_: Exception) {
+        PageRead.Failed
+    }
+
+    private suspend fun notifyDrop(item: WishItem, newPrice: Double) = quietly { onDrop(item, newPrice) }
+
+    private suspend fun share(item: WishItem, price: PagePrice?, time: Long) =
+        quietly { reporter.report(item.id, price, time, PriceSource.CHECK) }
+
+    private suspend fun quietly(block: suspend () -> Unit) {
         try {
-            onDrop(item, newPrice)
+            block()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // The drop is saved and shows on the dashboard either way.
+            // The check itself is saved either way.
         }
     }
 
-    private suspend fun priceOf(item: WishItem, appCurrency: String): Double? {
-        val url = item.normalizedUrl ?: return null
-        val page = try {
-            source.currentPrice(url)
-        } catch (e: CancellationException) {
-            throw e // let WorkManager stop the run
-        } catch (e: Exception) {
-            null
-        } ?: return null
-        return page.amount.takeIf { PriceCheckRules.accepts(page, item.currency ?: appCurrency) }
-    }
-
     companion object {
-        const val MIN_INTERVAL_MS = 12 * 60 * 60 * 1000L
+        /** Without the server's due list (it couldn't be reached): checked again after this long. */
+        const val MIN_INTERVAL_MS = 20 * 60 * 60 * 1000L
+
+        /** Signed in: not again within this, whatever the server says (e.g. a report not yet uploaded). */
+        const val SERVER_DUE_GUARD_MS = 12 * 60 * 60 * 1000L
         const val MAX_ITEMS_PER_RUN = 20
+        const val MAX_PER_STORE = 8
+        const val STORE_FAILURES = 2
+        const val MIN_PAUSE_MS = 4_000L
+        const val MAX_PAUSE_MS = 10_000L
+
+        /** Items looked at before the per-shop and per-run limits are applied. */
+        private const val CANDIDATES = 500
+
+        private val TWO_PART_SUFFIXES = setOf("co.in", "co.uk", "co.jp", "com.au", "com.br", "com.mx", "com.sg", "co.nz", "com.tr")
+
+        /** The shop's registrable domain (e.g. `amazon.in`), for per-shop limits; null without a host. */
+        fun storeOf(url: String?): String? {
+            val host = url?.let { runCatching { URI(it).host }.getOrNull() }?.lowercase()?.removePrefix("www.") ?: return null
+            val labels = host.split('.')
+            val keep = if (labels.size >= 3 && labels.takeLast(2).joinToString(".") in TWO_PART_SUFFIXES) 3 else 2
+            return labels.takeLast(keep).joinToString(".")
+        }
     }
 }

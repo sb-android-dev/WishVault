@@ -83,11 +83,9 @@ import com.sbdev.project.wishvault.domain.repository.BackupRepository
 import com.sbdev.project.wishvault.domain.repository.SettingsRepository
 import com.sbdev.project.wishvault.domain.url.LinkResolutionScheduler
 import com.sbdev.project.wishvault.data.pricecheck.PriceCheckScheduler
-import com.sbdev.project.wishvault.domain.repository.WishItemRepository
 import com.sbdev.project.wishvault.reminders.ReminderScheduler
 import kotlinx.coroutines.flow.first
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.automirrored.outlined.TrendingDown
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -106,8 +104,6 @@ sealed interface SettingsMessage {
     data class CsvExported(val count: Int) : SettingsMessage
     data class Failed(val reason: String?) : SettingsMessage
     data object PriceCheckStarted : SettingsMessage
-    data class SimulatedDrop(val name: String, val formattedPrice: String) : SettingsMessage
-    data object NothingToSimulate : SettingsMessage
 }
 
 /** Where the user is in signing out. */
@@ -131,7 +127,6 @@ class SettingsViewModel @Inject constructor(
     private val reminders: ReminderScheduler,
     private val linkResolution: LinkResolutionScheduler,
     private val priceCheck: PriceCheckScheduler,
-    private val items: WishItemRepository,
     private val auth: AuthRepository,
     private val session: AccountSession,
 ) : ViewModel() {
@@ -210,17 +205,6 @@ class SettingsViewModel @Inject constructor(
         messages.send(SettingsMessage.PriceCheckStarted)
     }
 
-    /** Takes 10% off one wishlist item through the same path a real price drop uses. */
-    fun simulatePriceDrop() = viewModelScope.launch {
-        val item = items.observeAllItems().first().firstOrNull { !it.isPurchased && it.price >= 1 }
-        if (item == null) {
-            messages.send(SettingsMessage.NothingToSimulate)
-            return@launch
-        }
-        val dropped = kotlin.math.floor(item.price * 0.9)
-        items.recordPriceCheck(item.id, dropped, System.currentTimeMillis())
-        messages.send(SettingsMessage.SimulatedDrop(item.name, Money.format(dropped, item.currency ?: state.value.currencyCode)))
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -253,8 +237,6 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 is SettingsMessage.CsvExported -> res.getQuantityString(R.plurals.msg_csv_saved, msg.count, msg.count)
                 is SettingsMessage.Failed -> res.getString(R.string.msg_failed, msg.reason ?: "")
                 SettingsMessage.PriceCheckStarted -> res.getString(R.string.msg_price_check_started)
-                is SettingsMessage.SimulatedDrop -> res.getString(R.string.msg_simulated_drop, msg.name, msg.formattedPrice)
-                SettingsMessage.NothingToSimulate -> res.getString(R.string.msg_nothing_to_simulate)
             }
             snackbar.showSnackbar(text)
         }
@@ -339,12 +321,6 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                     supportingContent = { Text(stringResource(R.string.debug_check_prices_desc)) },
                     leadingContent = { Icon(Icons.Outlined.Sync, null) },
                     modifier = Modifier.clickable { viewModel.checkPricesNow() },
-                )
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.debug_simulate_drop)) },
-                    supportingContent = { Text(stringResource(R.string.debug_simulate_drop_desc)) },
-                    leadingContent = { Icon(Icons.AutoMirrored.Outlined.TrendingDown, null) },
-                    modifier = Modifier.clickable { viewModel.simulatePriceDrop() },
                 )
             }
 

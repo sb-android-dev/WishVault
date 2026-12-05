@@ -7,6 +7,8 @@ import com.sbdev.project.wishvault.data.remote.CategoryDto
 import com.sbdev.project.wishvault.data.remote.ChangesResponse
 import com.sbdev.project.wishvault.data.remote.ItemBody
 import com.sbdev.project.wishvault.data.remote.ItemDto
+import com.sbdev.project.wishvault.data.remote.PriceObservationDto
+import com.sbdev.project.wishvault.data.remote.PriceObservationsResult
 import com.sbdev.project.wishvault.data.remote.PricePointDto
 import com.sbdev.project.wishvault.data.remote.SyncRemote
 import com.sbdev.project.wishvault.data.remote.UpsertResult
@@ -165,6 +167,15 @@ class FakeSyncServer : SyncRemote {
         if (id !in items) ApiResult.Failure(ApiError.NotFound("No such item", null))
         else ApiResult.Success(history[id].orEmpty())
     }
+
+    /** Price observations received, in order. */
+    val observations = mutableListOf<PriceObservationDto>()
+
+    override suspend fun reportPrices(observations: List<PriceObservationDto>): ApiResult<PriceObservationsResult> =
+        call("POST observations ${observations.size}") {
+            this.observations += observations
+            ApiResult.Success(PriceObservationsResult(observations.size))
+        }
 
     companion object {
         val offline = ApiError.Network(IOException("offline"))

@@ -111,6 +111,9 @@ interface WishItemDao {
     @Query("SELECT * FROM wish_list_items WHERE uuid = :uuid")
     suspend fun getByUuid(uuid: String): WishItemEntity?
 
+    @Query("SELECT id FROM wish_list_items WHERE uuid IN (:uuids)")
+    suspend fun getIdsByUuids(uuids: List<String>): List<Long>
+
     /** Marks an uploaded item synced unless it was edited after [updatedAt] was read. */
     @Query("UPDATE wish_list_items SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :updatedAt")
     suspend fun markSynced(id: Long, updatedAt: Long)
@@ -294,6 +297,18 @@ interface SyncDao {
         """
     )
     fun observeLatestPendingChange(): Flow<Long?>
+
+    @Insert
+    suspend fun addObservation(observation: PendingPriceObservationEntity)
+
+    @Query("SELECT * FROM pending_price_observations ORDER BY id ASC LIMIT :limit")
+    suspend fun getObservations(limit: Int): List<PendingPriceObservationEntity>
+
+    @Query("DELETE FROM pending_price_observations WHERE id IN (:ids)")
+    suspend fun removeObservations(ids: List<Long>)
+
+    @Query("DELETE FROM pending_price_observations")
+    suspend fun clearObservations()
 
     @Query("SELECT * FROM sync_state WHERE id = 0")
     suspend fun getState(): SyncStateEntity?

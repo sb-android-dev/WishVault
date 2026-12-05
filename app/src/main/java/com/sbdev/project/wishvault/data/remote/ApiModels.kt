@@ -168,3 +168,42 @@ data class ProblemDetail(
     val instance: String? = null,
     val requestId: String? = null,
 )
+
+// --- Prices ----------------------------------------------------------------------------------
+
+/** A price the phone read on an item's product page; [price] null: the page showed none. */
+@Serializable
+data class PriceObservationDto(
+    val itemId: String,
+    val price: Double? = null,
+    val currency: String? = null,
+    val checkedAt: Long,
+    /** `CHECK` or `PREVIEW`. */
+    val source: String,
+)
+
+@Serializable
+data class PriceObservationsBody(val observations: List<PriceObservationDto>)
+
+@Serializable
+data class PriceObservationsResult(val accepted: Int = 0)
+
+/** The caller's items whose product no phone has read lately. */
+@Serializable
+data class DueItemsResponse(val itemIds: List<String> = emptyList())
+
+/** The "Check prices" button: [granted] once per 12 hours per account. */
+@Serializable
+data class ManualCheckResponse(val granted: Boolean, val nextAllowedAt: Long)
+
+/** A price check this phone finished: `AUTO` (daily) or `MANUAL` ("Check prices"). */
+@Serializable
+data class PriceCheckRunBody(val kind: String, val finishedAt: Long)
+
+/** The account's last price check from any phone, and when "Check prices" comes back (null: now). */
+@Serializable
+data class PriceCheckStatusResponse(
+    val lastCheckAt: Long? = null,
+    val lastCheckKind: String? = null,
+    val nextManualCheckAt: Long? = null,
+)

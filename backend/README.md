@@ -21,8 +21,8 @@ All settings come from environment variables:
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | yes* | The Firebase service-account key (the JSON itself, minified); used to verify sign-in tokens |
 | `GOOGLE_APPLICATION_CREDENTIALS` | yes* | Alternative for local runs: path to the key file |
 | `FIREBASE_PROJECT_ID` | no | If set, the key must belong to this project (`my-wishlist-b049f`) |
-| `CRON_SECRET` | no | Secret the scheduled sweep sends as `X-Cron-Secret` (32+ characters, e.g. `openssl rand -hex 32`); unset turns `/internal/jobs/*` off |
-| `PRICE_RECHECK_HOURS` | no | Default 20: the sweep checks an item again once this many hours passed. Keep it a little under the sweep workflow's interval (daily now) |
+| `CRON_SECRET` | no | Secret a sweep trigger sends as `X-Cron-Secret` (32+ characters, e.g. `openssl rand -hex 32`); unset turns `/internal/jobs/*` off |
+| `PRICE_RECHECK_HOURS` | no | Default 20: a product a phone read within this many hours isn't due for another check (`GET /api/v1/prices/due`); also the server sweep's interval |
 | `BEHIND_PROXY` | no | `true` on hosts with a load balancer: the last `X-Forwarded-For` hop becomes the client IP for rate limiting |
 
 \* One of the two is required. Never commit the key; `.gitignore` covers `*-firebase-adminsdk-*.json`.
@@ -72,9 +72,10 @@ One-time setup:
 3. GitHub repo → Settings → Secrets and variables → Actions: secret `RENDER_DEPLOY_HOOK_URL`
    (Render service → Settings → Deploy Hook) and variable `BACKEND_URL` (`https://<name>.onrender.com`).
    Until `BACKEND_URL` is set, the deploy job is skipped.
-4. Price sweep: generate a secret (`openssl rand -hex 32`), set it as `CRON_SECRET` on Render and
-   as the `CRON_SECRET` repository secret. `.github/workflows/sweep.yml` then triggers a sweep once
-   a day (change its cron line to run more often); until `BACKEND_URL` is set it is skipped.
+4. Server price sweep (optional, off by default): generate a secret (`openssl rand -hex 32`), set
+   it as `CRON_SECRET` on Render and as the `CRON_SECRET` repository secret.
+   `.github/workflows/sweep.yml` then runs a sweep when started by hand ("Run workflow"); it has no
+   schedule, since phones check prices (see "Price checks").
 
 Free Render instances sleep after 15 minutes without traffic; the next request waits about a
 minute while the instance (and then Neon) wakes up.
@@ -93,11 +94,40 @@ minute while the instance (and then Neon) wakes up.
 | `DELETE` | `/api/v1/lists/{id}`, `/categories/{id}`, `/items/{id}` | Soft delete (`?deletedAt=` millis, default now); deleting a list deletes its items |
 | `GET` | `/api/v1/changes?since={cursor}&limit={n}` | Everything changed after the cursor, tombstones included |
 | `GET` | `/api/v1/items/{id}/history` | Price points, oldest first |
+| `POST` | `/api/v1/prices/observations` | Prices the phone read `{observations: [{itemId, price, currency, checkedAt, source}]}` (at most 50); shared with everyone tracking the product. Returns `{accepted}` |
+| `GET` | `/api/v1/prices/due` | `{itemIds}`: the caller's items whose product no phone has read within `PRICE_RECHECK_HOURS` |
+| `POST` | `/api/v1/prices/manual-check` | Takes the account's "Check prices" slot: `{granted, nextAllowedAt}`, once per 12 hours |
+| `POST` | `/api/v1/prices/checks` | `{kind, finishedAt}`: a price check a phone finished (`AUTO` daily, `MANUAL` "Check prices"); 204 |
+| `GET` | `/api/v1/prices/status` | `{lastCheckAt, lastCheckKind, nextManualCheckAt}`: the account's last check from any phone, and when "Check prices" comes back (null: now) |
 | `POST` | `/internal/jobs/price-sweep` | Start a price sweep in the background: `202` at once. Needs `X-Cron-Secret` and an `Idempotency-Key`; `404` when `CRON_SECRET` is unset |
 
-### Price sweep
+### Price checks (phones)
 
-A sweep runs at most once per `Idempotency-Key` (`job_runs`; a failed run, or one still marked
+The big shops (Amazon, Flipkart) refuse requests from data-centre addresses like the server's, but
+not from phones, so **phones check prices** and the server coordinates:
+
+- Each phone checks once a day (a random time between about 07:00 and 10:00 local), only the
+  items `GET /prices/due` lists: a product any user's phone read within `PRICE_RECHECK_HOURS` isn't
+  due, so one read a day serves everyone tracking it and shops see few requests.
+- What a phone read is reported to `POST /prices/observations` (`source` `CHECK`; `PREVIEW` for
+  the price the link preview filled in when adding an item). Typed prices are never reported.
+  Only for the caller's own items (the item's `product_hash` decides the product), at most 200 a
+  day per user, none older than 7 days; `checkedAt` is clamped to now.
+- The server keeps the product's latest reading (`product_prices`), notes the check on every item
+  of the product (`last_checked_at`, bookkeeping), and applies the price to every live, not bought
+  item tracking it, of every user, with the same rules as the sweep (below). Each **drop** is
+  pushed to that item's owner. The reporting phone already applied the price at the same
+  `checkedAt`, so the push is stale there (the app's `PriceDropHandler`) and only its owner's other
+  devices show it.
+- "Check prices" in the app: `POST /prices/manual-check` grants it once per 12 hours per account
+  (all devices share the slot).
+- Each phone reports a check it finished to `POST /prices/checks`; the app shows the account's
+  last one (time, and Auto or Manual) under "Check prices", from `GET /prices/status`. Phones only
+  check while signed in.
+
+### Price sweep (server, off by default)
+
+Kept for sources the server can read (and later, shops' affiliate APIs). A sweep runs at most once per `Idempotency-Key` (`job_runs`; a failed run, or one still marked
 running after 3 hours, may run again). It claims due items 25 at a time with
 `FOR UPDATE SKIP LOCKED`, stamps `last_checked_at` (bookkeeping only: it doesn't put the item back
 in the change feed), and loads each product page once however many items track it. At most 2,000
@@ -121,10 +151,8 @@ data-only, high-priority message in the app's `PriceDropMessage` format (`type=p
 `itemId`, `newPrice`, `oldPrice`, `currency`, `checkedAt`); the app saves it and shows the
 notification itself, even when closed. Tokens FCM reports as unregistered are deleted.
 
-Items the sweep can't read are handed to the phones: after two bot checks in a row the item's
-`checkBlocked` (synced, in `ItemDto`) turns on, and a readable page turns it off. While signed
-in, the app's on-device checker only checks such items and uploads what it finds as an ordinary
-item update (which appends `price_history`), so the server's history stays complete.
+After two bot checks in a row the sweep sets the item's `checkBlocked` (synced, in `ItemDto`), and
+a readable page clears it. The app no longer reads it, since phones check every item now.
 
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and

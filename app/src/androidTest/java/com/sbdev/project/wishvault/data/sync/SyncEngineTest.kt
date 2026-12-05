@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.sbdev.project.wishvault.data.local.PendingPriceObservationEntity
 import com.sbdev.project.wishvault.data.local.SeedCallback
 import com.sbdev.project.wishvault.data.local.SyncStateEntity
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
@@ -344,5 +345,35 @@ class SyncEngineTest {
         val uuid = db.itemDao.getEntity(id)!!.uuid
         assertNull(server.items.getValue(uuid).imageUrl)
         assertEquals("file:///data/photo.jpg", db.itemDao.getEntity(id)!!.imageUrl)
+    }
+
+    @Test
+    fun queuedPriceReadsAreUploadedAfterTheItemsAndCleared() = runTest {
+        val id = addItem("Lamp")
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        db.syncDao.addObservation(PendingPriceObservationEntity(itemUuid = uuid, price = 9.0, currency = "INR", checkedAt = 50, source = "CHECK"))
+        db.syncDao.addObservation(PendingPriceObservationEntity(itemUuid = uuid, price = null, currency = null, checkedAt = 60, source = "CHECK"))
+
+        synced()
+
+        assertEquals(listOf(9.0, null), server.observations.map { it.price })
+        assertEquals(uuid, server.observations.first().itemId)
+        val put = server.calls.indexOfFirst { it == "PUT item Lamp" }
+        val post = server.calls.indexOfFirst { it.startsWith("POST observations") }
+        assertTrue("items exist on the server before their prices", put in 0 until post)
+        assertTrue(db.syncDao.getObservations(100).isEmpty())
+    }
+
+    @Test
+    fun queuedPriceReadsStayWhileOffline() = runTest {
+        db.syncDao.addObservation(PendingPriceObservationEntity(itemUuid = "i1", price = 9.0, currency = "INR", checkedAt = 50, source = "PREVIEW"))
+        server.failWith = FakeSyncServer.offline
+        engine.sync()
+        assertEquals(1, db.syncDao.getObservations(100).size)
+
+        server.failWith = null
+        synced()
+        assertTrue(db.syncDao.getObservations(100).isEmpty())
+        assertEquals("PREVIEW", server.observations.single().source)
     }
 }
