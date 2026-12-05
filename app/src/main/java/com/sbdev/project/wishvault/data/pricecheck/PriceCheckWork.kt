@@ -90,11 +90,14 @@ class PriceCheckScheduler @Inject constructor(
         workManager.enqueueUniqueWork(DAILY_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, dailyRequest())
     }
 
-    /** Checks every item with a link now ("Check prices"; rationed by AppManualPriceCheck). */
-    fun checkNow() {
+    /**
+     * Checks every item with a link now: "Check prices" (rationed by AppManualPriceCheck), or with
+     * [developer] the debug tool, which skips the ration and so isn't shown or reported as a check.
+     */
+    fun checkNow(developer: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<PriceCheckWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setInputData(workDataOf(PriceCheckWorker.KEY_FORCE to true))
+            .setInputData(workDataOf(PriceCheckWorker.KEY_FORCE to true, PriceCheckWorker.KEY_DEVELOPER to developer))
             .addTag(TAG)
             .build()
         workManager.enqueueUniqueWork(ONE_OFF_WORK, ExistingWorkPolicy.REPLACE, request)
@@ -183,8 +186,11 @@ class PriceCheckWorker @AssistedInject constructor(
             // Upload what was read, so the server can share it.
             sync.syncNow(ExistingWorkPolicy.APPEND_OR_REPLACE)
             // Shown under "Check prices" on the account's phones. A run that found nothing due
-            // (another phone read it all) isn't a check: that phone's stands.
-            priceChecks.checkFinished(LastPriceCheck(System.currentTimeMillis(), manual = force))
+            // (another phone read it all) isn't a check: that phone's stands. Nor is the debug
+            // tool's: it didn't take the "Check prices" slot, so "Manual" would mislead.
+            if (!inputData.getBoolean(KEY_DEVELOPER, false)) {
+                priceChecks.checkFinished(LastPriceCheck(System.currentTimeMillis(), manual = force))
+            }
         }
     }
 
@@ -196,6 +202,7 @@ class PriceCheckWorker @AssistedInject constructor(
 
     companion object {
         const val KEY_FORCE = "force"
+        const val KEY_DEVELOPER = "developer"
         const val KEY_DAILY = "daily"
         private const val TAG = "PriceCheckWorker"
     }

@@ -208,7 +208,7 @@
     <string name="msg_price_check_too_soon">Prices were checked recently. You can check again at %1$s.</string>
     <string name="msg_price_check_offline">Couldn\'t reach WishVault. Try again when you\'re online.</string>
     <string name="debug_check_prices">Check prices now</string>
-    <string name="debug_check_prices_desc">Re-read the price of every item with a product link</string>
+    <string name="debug_check_prices_desc">Re-read the price of every item with a product link. Not limited, and not shown as the last check</string>
     <plurals name="msg_backup_saved">
         <item quantity="one">Backup saved (%1$d item)</item>
         <item quantity="other">Backup saved (%1$d items)</item>

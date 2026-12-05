@@ -201,7 +201,7 @@ class SettingsViewModel @Inject constructor(
     /* Debug tools (debug builds only) ------------------------------------------------------ */
 
     fun checkPricesNow() = viewModelScope.launch {
-        priceCheck.checkNow()
+        priceCheck.checkNow(developer = true)
         messages.send(SettingsMessage.PriceCheckStarted)
     }
 
