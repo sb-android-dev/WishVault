@@ -93,6 +93,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import com.sbdev.project.wishvault.data.remote.ApiResult
+import com.sbdev.project.wishvault.data.remote.WishVaultApi
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Currency
@@ -129,12 +135,19 @@ class SettingsViewModel @Inject constructor(
     private val priceCheck: PriceCheckScheduler,
     private val auth: AuthRepository,
     private val session: AccountSession,
+    private val api: WishVaultApi,
 ) : ViewModel() {
 
     val state: StateFlow<AppSettings> = settings.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
     val account: StateFlow<AuthUser?> = auth.currentUser
+
+    /** The Developer tools are shown only to accounts the server marks as developers. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val developer: StateFlow<Boolean> = auth.currentUser.map { it?.uid }.distinctUntilChanged()
+        .mapLatest { uid -> uid != null && (api.me() as? ApiResult.Success)?.value?.developer == true }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val _signOutStep = MutableStateFlow<SignOutStep>(SignOutStep.Idle)
     val signOutStep: StateFlow<SignOutStep> = _signOutStep
@@ -198,7 +211,7 @@ class SettingsViewModel @Inject constructor(
         messages.send(backup.exportCsv(uri).fold({ SettingsMessage.CsvExported(it) }, { SettingsMessage.Failed(it.message) }))
     }
 
-    /* Debug tools (debug builds only) ------------------------------------------------------ */
+    /* Developer tools (accounts the server marks as developers) ------------------------------ */
 
     fun checkPricesNow() = viewModelScope.launch {
         priceCheck.checkNow(developer = true)
@@ -212,6 +225,7 @@ class SettingsViewModel @Inject constructor(
 fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
+    val developer by viewModel.developer.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val signOutStep by viewModel.signOutStep.collectAsStateWithLifecycle()
     var themeDialog by rememberSaveable { mutableStateOf(false) }
@@ -314,7 +328,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 modifier = Modifier.clickable { csvLauncher.launch("wishvault-${LocalDate.now()}.csv") },
             )
 
-            if (BuildConfig.DEBUG) {
+            if (developer) {
                 Header(stringResource(R.string.settings_debug))
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.debug_check_prices)) },

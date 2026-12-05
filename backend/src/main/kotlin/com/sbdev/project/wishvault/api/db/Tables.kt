@@ -34,6 +34,8 @@ object Users : Table("users") {
     /** The account's last price check from any phone (V7), and whether it was AUTO or MANUAL. */
     val lastCheckAt = timestampWithTimeZone("last_check_at").nullable()
     val lastCheckKind = varchar("last_check_kind", 10).nullable()
+    /** Sees the app's Developer tools (V8); set by hand in the database. */
+    val developer = bool("developer").default(false)
 
     override val primaryKey = PrimaryKey(id)
 }
