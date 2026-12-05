@@ -108,7 +108,8 @@ rotating browser `User-Agent`. A store that answers with a bot check (or 403/429
 alone for 10 minutes, doubling per block in a row up to 2 hours; its skipped items keep their
 place in line for the next sweep. A link that fails (`check_failures`) is held back
 (`next_check_at`) for the recheck interval × 2^(failures − 1), at most 30 days; a readable page
-resets it. Each product that gives no price is logged with its store, the reason (`blocked: HTTP
+resets it. Sync reports `lastCheckedAt` only for checks that read the page, so a failed check
+never makes a phone put off checking a `check_blocked` item itself. Each product that gives no price is logged with its store, the reason (`blocked: HTTP
 529`, `failed: HTTP 404`, …) and the item ids tracking it, and the summary line counts pages found /
 no price / blocked / failed.
 

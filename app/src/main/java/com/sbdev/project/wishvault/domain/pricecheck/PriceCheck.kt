@@ -16,12 +16,16 @@ fun interface ProductPriceSource {
 /**
  * Checks the current price of items that are due, oldest check first. Network access is behind
  * [ProductPriceSource] so this runs on the JVM in tests.
+ *
+ * [onDrop] is told of each drop found, with the item as it was before the check and the new
+ * price (to notify the user); a failure there doesn't stop the run.
  */
 class PriceCheckRunner(
     private val items: WishItemRepository,
     private val source: ProductPriceSource,
     private val now: () -> Long,
     private val pauseBetweenRequestsMs: Long = 1_500,
+    private val onDrop: suspend (item: WishItem, newPrice: Double) -> Unit = { _, _ -> },
 ) {
     data class Summary(val checked: Int, val dropped: Int, val increased: Int, val notFound: Int)
 
@@ -45,13 +49,26 @@ class PriceCheckRunner(
             if (index > 0) delay(pauseBetweenRequestsMs)
             val observed = priceOf(item, appCurrency)
             when (items.recordPriceCheck(item.id, observed, time)) {
-                PriceChange.DROPPED -> dropped++
+                PriceChange.DROPPED -> {
+                    dropped++
+                    if (observed != null) notifyDrop(item, observed)
+                }
                 PriceChange.INCREASED -> increased++
                 PriceChange.NOT_FOUND -> notFound++
                 PriceChange.UNCHANGED -> Unit
             }
         }
         return Summary(due.size, dropped, increased, notFound)
+    }
+
+    private suspend fun notifyDrop(item: WishItem, newPrice: Double) {
+        try {
+            onDrop(item, newPrice)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The drop is saved and shows on the dashboard either way.
+        }
     }
 
     private suspend fun priceOf(item: WishItem, appCurrency: String): Double? {
