@@ -86,7 +86,7 @@ minute while the instance (and then Neon) wakes up.
 | :--- | :--- | :--- |
 | `GET` | `/health/live` | Process is up |
 | `GET` | `/health/ready` | Database reachable (`SELECT 1`), else `503` |
-| `GET` | `/api/v1/me` | Signed-in user's profile (creates the account on first request) |
+| `GET` | `/api/v1/me` | Signed-in user's profile (creates the account on first request); `developer: true` shows the app's Developer tools (set by hand: `UPDATE users SET developer = TRUE WHERE email = '...'`) |
 | `DELETE` | `/api/v1/me` | Delete the account: all data, then the Firebase sign-in account |
 | `POST` | `/api/v1/devices/token` | Register this device's FCM token `{token, deviceModel}` (moves it from any other account) |
 | `DELETE` | `/api/v1/devices/token` | Unregister it on sign-out `{token}` (body, so tokens stay out of logs) |
