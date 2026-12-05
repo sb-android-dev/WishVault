@@ -307,7 +307,9 @@ private fun ResultRow.toItemDto() = ItemDto(
     isPurchased = this[WishlistItems.isPurchased],
     purchasedAt = this[WishlistItems.purchasedAt]?.toMillis(),
     targetDate = this[WishlistItems.targetDate]?.toMillis(),
-    lastCheckedAt = this[WishlistItems.lastCheckedAt]?.toMillis(),
+    // Only a check that read the page counts for devices: a failed one would make the phone treat
+    // an item the server can't read (check_blocked) as just checked and put off checking it itself.
+    lastCheckedAt = this[WishlistItems.lastCheckedAt]?.takeIf { this[WishlistItems.checkFailures] == 0 }?.toMillis(),
     checkBlocked = this[WishlistItems.checkBlocked],
     createdAt = this[WishlistItems.createdAt].toMillis(),
     updatedAt = this[WishlistItems.updatedAt].toMillis(),

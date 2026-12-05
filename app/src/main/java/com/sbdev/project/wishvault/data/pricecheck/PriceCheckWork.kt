@@ -15,6 +15,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.sbdev.project.wishvault.data.linkpreview.ProductPageFetcher
+import com.sbdev.project.wishvault.data.push.PriceDropAlert
+import com.sbdev.project.wishvault.data.push.PriceDropNotifier
+import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.pricecheck.PriceCheckRunner
 import com.sbdev.project.wishvault.domain.pricecheck.ProductPriceSource
 import com.sbdev.project.wishvault.domain.repository.SettingsRepository
@@ -78,6 +81,7 @@ class PriceCheckWorker @AssistedInject constructor(
     private val fetcher: ProductPageFetcher,
     private val settings: SettingsRepository,
     private val auth: AuthRepository,
+    private val notifier: PriceDropNotifier,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -85,8 +89,14 @@ class PriceCheckWorker @AssistedInject constructor(
             fetcher.fetch(url)?.let { preview -> preview.price?.let { PagePrice(it, preview.currency) } }
         }
         val force = inputData.getBoolean(KEY_FORCE, false)
-        PriceCheckRunner(items, source, now = System::currentTimeMillis).run(
-            appCurrency = settings.settings.first().currencyCode,
+        val appCurrency = settings.settings.first().currencyCode
+        // A drop found here gets the same notification as a pushed one: for items the server
+        // can't check, this is the only place their drops are found.
+        val notifyDrop: suspend (WishItem, Double) -> Unit = { item, newPrice ->
+            notifier.show(PriceDropAlert(item.id, item.name, item.imageUrl, item.price, newPrice, item.currency ?: appCurrency))
+        }
+        PriceCheckRunner(items, source, now = System::currentTimeMillis, onDrop = notifyDrop).run(
+            appCurrency = appCurrency,
             force = force,
             // "Check now" (debug) still checks everything.
             onlyServerBlocked = auth.currentUser.value != null && !force,
