@@ -146,7 +146,7 @@ class PriceCheckRunner(
     }
 
     companion object {
-        /** Signed out: an item is checked again after this long (about once a day). */
+        /** Without the server's due list (it couldn't be reached): checked again after this long. */
         const val MIN_INTERVAL_MS = 20 * 60 * 60 * 1000L
 
         /** Signed in: not again within this, whatever the server says (e.g. a report not yet uploaded). */

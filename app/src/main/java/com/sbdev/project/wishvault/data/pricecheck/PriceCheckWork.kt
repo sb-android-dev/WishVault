@@ -36,7 +36,10 @@ import com.sbdev.project.wishvault.product.price.PagePrice
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
@@ -57,17 +60,31 @@ private val DAILY_MINUTE = intPreferencesKey("daily_minute")
 @Singleton
 class PriceCheckScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val auth: AuthRepository,
 ) {
     private val workManager get() = WorkManager.getInstance(context)
 
-    /** Call from `Application.onCreate`: makes sure the daily check is scheduled. */
-    suspend fun ensureDaily() {
-        workManager.cancelUniqueWork(OLD_PERIODIC_WORK) // the 12-hourly check of earlier versions
-        workManager.enqueueUniqueWork(DAILY_WORK, ExistingWorkPolicy.KEEP, dailyRequest())
+    /**
+     * Call from `Application.onCreate`: the daily check runs only while someone is signed in.
+     * Signed out, the phone holds no wishlist (signing out clears it), so there is nothing to check.
+     */
+    fun start(scope: CoroutineScope) {
+        scope.launch {
+            workManager.cancelUniqueWork(OLD_PERIODIC_WORK) // the 12-hourly check of earlier versions
+            auth.currentUser.map { it?.uid }.distinctUntilChanged().collect { uid ->
+                if (uid != null) {
+                    workManager.enqueueUniqueWork(DAILY_WORK, ExistingWorkPolicy.KEEP, dailyRequest())
+                } else {
+                    workManager.cancelUniqueWork(DAILY_WORK)
+                    workManager.cancelUniqueWork(ONE_OFF_WORK)
+                }
+            }
+        }
     }
 
-    /** From the daily run itself: the next one, after this one finishes. */
+    /** From the daily run itself: the next one, after this one finishes (none once signed out). */
     suspend fun scheduleNextDaily() {
+        if (auth.currentUser.value == null) return
         workManager.enqueueUniqueWork(DAILY_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, dailyRequest())
     }
 
@@ -138,6 +155,10 @@ class PriceCheckWorker @AssistedInject constructor(
     }
 
     private suspend fun check() {
+        if (auth.currentUser.value == null) {
+            Log.i(TAG, "Price check skipped: signed out")
+            return
+        }
         val source = ProductPriceSource { url ->
             val preview = fetcher.fetch(url)
             val price = preview?.price
@@ -148,16 +169,15 @@ class PriceCheckWorker @AssistedInject constructor(
             }
         }
         val force = inputData.getBoolean(KEY_FORCE, false)
-        val signedIn = auth.currentUser.value != null
         val appCurrency = settings.settings.first().currencyCode
         val notifyDrop: suspend (WishItem, Double) -> Unit = { item, newPrice ->
             notifier.show(PriceDropAlert(item.id, item.name, item.imageUrl, item.price, newPrice, item.currency ?: appCurrency))
         }
         val summary = PriceCheckRunner(items, source, now = System::currentTimeMillis, onDrop = notifyDrop, reporter = reporter)
-            .run(appCurrency = appCurrency, force = force, dueIds = if (signedIn && !force) serverDue() else null)
+            .run(appCurrency = appCurrency, force = force, dueIds = if (force) null else serverDue())
         Log.i(TAG, "Price check: $summary")
         // Upload what was read, so the server can share it.
-        if (signedIn && summary.checked > 0) sync.syncNow(ExistingWorkPolicy.APPEND_OR_REPLACE)
+        if (summary.checked > 0) sync.syncNow(ExistingWorkPolicy.APPEND_OR_REPLACE)
     }
 
     /** The items the server says no phone has read lately; null (check by local times) if it can't be asked. */

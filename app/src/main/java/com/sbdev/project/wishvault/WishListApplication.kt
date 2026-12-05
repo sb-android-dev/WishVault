@@ -22,7 +22,6 @@ import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class WishListApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
@@ -44,7 +43,7 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
         widgetUpdater.start()
         // Resolve short links saved offline, restored from backup, or migrated from older versions.
         linkResolution.schedulePending()
-        appScope.launch { priceCheck.ensureDaily() }
+        priceCheck.start(appScope)
         sync.start()
         push.start()
     }

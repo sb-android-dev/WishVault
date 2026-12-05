@@ -16,9 +16,7 @@ class RationedPriceCheckTest {
         }
     }
 
-    private val hours12 = RationedPriceCheck.COOLDOWN_MS
-
-    private class Setup(uid: String?, var slot: ServerSlot? = null, var time: Long = 1_000L) {
+    private class Setup(uid: String?, var slot: ServerSlot? = null) {
         val uidFlow = MutableStateFlow(uid)
         val store = MemoryStore()
         var started = 0
@@ -29,7 +27,6 @@ class RationedPriceCheckTest {
             server = { serverCalls++; slot },
             store = store,
             startCheck = { started++ },
-            now = { time },
         )
     }
 
@@ -58,14 +55,10 @@ class RationedPriceCheckTest {
     }
 
     @Test
-    fun `signed out, the phone keeps the 12 hours itself`() = runTest {
-        val s = Setup(null)
-        assertEquals(ManualCheckResult.Started(1_000L + hours12), s.check.request())
-        s.time = 1_000L + hours12 - 1
-        assertEquals(ManualCheckResult.TooSoon(1_000L + hours12), s.check.request())
-        s.time = 1_000L + hours12
-        assertEquals(ManualCheckResult.Started(1_000L + 2 * hours12), s.check.request())
-        assertEquals(2, s.started)
+    fun `signed out, nothing is checked or asked`() = runTest {
+        val s = Setup(null, slot = ServerSlot(granted = true, nextAllowedAt = 50_000L))
+        assertEquals(ManualCheckResult.Offline, s.check.request())
+        assertEquals(0, s.started)
         assertEquals(0, s.serverCalls)
     }
 
@@ -77,6 +70,5 @@ class RationedPriceCheckTest {
         assertNull(s.check.nextAllowedAt.first())
         s.uidFlow.value = null
         assertNull(s.check.nextAllowedAt.first())
-        assertEquals(ManualCheckResult.Started(1_000L + hours12), s.check.request())
     }
 }

@@ -50,5 +50,4 @@ class AppManualPriceCheck @Inject constructor(
         }
     },
     startCheck = scheduler::checkNow,
-    now = System::currentTimeMillis,
 )
