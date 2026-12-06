@@ -119,6 +119,7 @@ class SweepTest {
                 it[lastCheckedAt] = lastChecked
                 it[createdAt] = now
                 it[updatedAt] = now
+                it[priceUpdatedAt] = now
                 it[deletedAt] = if (deleted) now else null
             }
         }

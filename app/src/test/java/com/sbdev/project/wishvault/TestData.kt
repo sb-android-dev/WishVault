@@ -19,6 +19,7 @@ fun item(
     targetDate: Long? = null,
     targetPrice: Double? = null,
     note: String = "",
+    currency: String? = null,
 ) = WishItem(
     id = id,
     name = name,
@@ -31,4 +32,5 @@ fun item(
     targetDate = targetDate,
     targetPrice = targetPrice,
     note = note,
+    currency = currency,
 )

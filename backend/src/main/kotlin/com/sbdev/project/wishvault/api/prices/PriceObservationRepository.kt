@@ -1,5 +1,7 @@
 package com.sbdev.project.wishvault.api.prices
 
+import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.inList
 import com.sbdev.project.wishvault.api.db.ItemStatus
 import com.sbdev.project.wishvault.api.db.ProductPrices
 import com.sbdev.project.wishvault.api.db.Users
@@ -32,14 +34,36 @@ enum class ObservationSource {
     PREVIEW,
 }
 
-/** A price a phone read on an item's product page; [price] null: the page showed none. */
+/** What a product page showed a phone. */
+enum class ObservationStatus {
+    /** A price ([PriceObservation.price]). */
+    FOUND,
+
+    /** Loaded, but no price (or only a misread one). */
+    NO_PRICE,
+
+    /** The page says the product can't be bought now. */
+    OUT_OF_STOCK,
+
+    /** A dead link: 404/410, or a redirect to the shop's home or search page. */
+    GONE,
+}
+
+/** Whether an item's product can be bought, as the phones' readings found. */
+enum class StockStatus { IN_STOCK, OUT_OF_STOCK, GONE }
+
+/** A price a phone read on an item's product page; [price] null: the page showed none ([status] says why). */
 data class PriceObservation(
     val itemId: Uuid,
     val price: Double?,
     val currency: String?,
     val checkedAt: OffsetDateTime,
     val source: ObservationSource,
+    val status: ObservationStatus = if (price == null) ObservationStatus.NO_PRICE else ObservationStatus.FOUND,
 )
+
+/** A tracked item whose stock status a reading changed. */
+data class StockChange(val itemId: Uuid, val userId: String, val before: StockStatus?, val after: StockStatus)
 
 /** What started a phone's price check. */
 enum class CheckKind {
@@ -91,19 +115,45 @@ class PriceObservationRepository(private val db: Database) {
             .singleOrNull()?.get(WishlistItems.productHash)
     }
 
-    /** Keeps [observation] as the product's latest page price unless a newer one is already there. */
-    suspend fun recordProductPrice(productHash: String, uid: String, observation: PriceObservation) = db.query {
-        ProductPrices.upsert(
-            ProductPrices.productHash,
-            where = { ProductPrices.observedAt less observation.checkedAt },
-        ) {
+    /**
+     * Keeps [observation] as the product's latest reading unless a newer one is already there.
+     * Returns when the product's run of dead-link readings started (null: the page loaded, or this
+     * reading is older than the stored one).
+     */
+    suspend fun recordProductPrice(productHash: String, uid: String, observation: PriceObservation): OffsetDateTime? = db.query {
+        val stored = ProductPrices.select(ProductPrices.observedAt, ProductPrices.goneSince)
+            .where { ProductPrices.productHash eq productHash }
+            .forUpdate(ForUpdateOption.ForUpdate).singleOrNull()
+        if (stored != null && !stored[ProductPrices.observedAt].isBefore(observation.checkedAt)) return@query null
+        val goneSince = if (observation.status == ObservationStatus.GONE) stored?.get(ProductPrices.goneSince) ?: observation.checkedAt else null
+        ProductPrices.upsert(ProductPrices.productHash) {
             it[ProductPrices.productHash] = productHash
             it[price] = observation.price?.let { p -> BigDecimal.valueOf(p).setScale(2, RoundingMode.HALF_UP) }
             it[currency] = observation.currency
             it[observedAt] = observation.checkedAt
             it[observedBy] = uid
             it[observationSource] = observation.source.name
+            it[status] = observation.status.name
+            it[ProductPrices.goneSince] = goneSince
         }
+        goneSince
+    }
+
+    /**
+     * Sets [status] on every tracked item of the product whose status differs (a real change: it
+     * goes to devices in the next sync). With [onlyKnown], items whose status isn't known are left
+     * so: "in stock" is the normal case, not worth a sync of every item. Returns the items changed.
+     */
+    suspend fun setStock(productHash: String, status: StockStatus, onlyKnown: Boolean = false): List<StockChange> = db.query {
+        val differs = if (onlyKnown) WishlistItems.stockStatus neq status.name
+        else WishlistItems.stockStatus.isNull() or (WishlistItems.stockStatus neq status.name)
+        val changed = WishlistItems.select(WishlistItems.id, WishlistItems.userId, WishlistItems.stockStatus)
+            .where { (WishlistItems.productHash eq productHash) and tracked() and differs }
+            .map { StockChange(it[WishlistItems.id], it[WishlistItems.userId], it[WishlistItems.stockStatus]?.let(StockStatus::valueOf), status) }
+        if (changed.isNotEmpty()) {
+            WishlistItems.update({ WishlistItems.id inList changed.map { it.itemId } }) { it[stockStatus] = status.name }
+        }
+        changed
     }
 
     /**
@@ -137,6 +187,8 @@ class PriceObservationRepository(private val db: Database) {
             .select(WishlistItems.id)
             .where {
                 (WishlistItems.userId eq uid) and tracked() and WishlistItems.url.isNotNull() and
+                    // A confirmed dead link isn't checked again until its link changes.
+                    (WishlistItems.stockStatus.isNull() or (WishlistItems.stockStatus neq StockStatus.GONE.name)) and
                     (ProductPrices.observedAt.isNull() or (ProductPrices.observedAt less observedAfter))
             }
             .map { it[WishlistItems.id] }

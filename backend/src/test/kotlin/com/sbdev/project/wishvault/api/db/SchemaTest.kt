@@ -62,6 +62,7 @@ class SchemaTest {
                 it[isPurchased] = false
                 it[createdAt] = now
                 it[updatedAt] = now
+                it[priceUpdatedAt] = now
             }
             val row = WishlistItems.selectAll().where { WishlistItems.id eq itemId }.single()
             assertEquals("Headphones", row[WishlistItems.name])
@@ -102,6 +103,7 @@ class SchemaTest {
                     it[isPurchased] = false
                     it[createdAt] = now
                     it[updatedAt] = now
+                    it[priceUpdatedAt] = now
                 }
             }
         }

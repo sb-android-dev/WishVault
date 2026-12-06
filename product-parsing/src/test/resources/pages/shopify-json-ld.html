@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- Trimmed Shopify-style store page: JSON-LD in an @graph, offers as an array of variants
+     (the first variant's price is used) and the price as a string. -->
+<html><head><title>Classic Leather Wallet – Example Goods</title>
+<meta property="og:title" content="Classic Leather Wallet">
+<meta property="og:image" content="https://cdn.shopify.com/s/files/1/wallet.jpg">
+<script type="application/ld+json">
+{"@context":"http://schema.org/","@graph":[
+  {"@type":"Organization","name":"Example Goods"},
+  {"@type":"Product","name":"Classic Leather Wallet","image":["https://cdn.shopify.com/s/files/1/wallet.jpg"],
+   "offers":[
+     {"@type":"Offer","sku":"W-BRN","price":"49.00","priceCurrency":"USD","availability":"http://schema.org/InStock"},
+     {"@type":"Offer","sku":"W-BLK","price":"52.00","priceCurrency":"USD","availability":"http://schema.org/InStock"}
+   ]}
+]}
+</script>
+</head><body><h1>Classic Leather Wallet</h1><span class="price">$49.00</span></body></html>

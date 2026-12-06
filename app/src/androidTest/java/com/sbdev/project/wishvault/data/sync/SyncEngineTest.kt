@@ -236,6 +236,95 @@ class SyncEngineTest {
     }
 
     @Test
+    fun anOfflineRenameKeepsAPriceTheServerFoundMeanwhile() = runTest {
+        val id = addItem("Lamp", price = 1_000.0)
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        server.serverPrice(uuid, 800.0, at = now + 2_000)
+
+        now += 5_000 // renamed after the server's check, before hearing of it
+        items.upsert(items.getItem(id)!!.copy(name = "Desk lamp"))
+        synced()
+
+        val local = db.itemDao.getEntity(id)!!
+        assertEquals("Desk lamp", local.name)
+        assertEquals(800.0, local.price, 0.0)
+        assertEquals("SYNCED", local.syncStatus)
+        assertEquals("Desk lamp", server.items.getValue(uuid).name)
+        assertEquals(800.0, server.items.getValue(uuid).currentPrice!!, 0.0)
+    }
+
+    @Test
+    fun aPriceFoundHereKeepsARenameFromAnotherDevice() = runTest {
+        val id = addItem("Lamp", price = 1_000.0)
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        val serverItem = server.items.getValue(uuid)
+        server.items[uuid] = serverItem.copy(name = "Lamp (tablet)", updatedAt = now + 1_000, changeSeq = serverItem.changeSeq + 100)
+
+        items.recordPriceCheck(id, 800.0, checkedAt = now + 5_000)
+        assertEquals("the check doesn't move the user's edit time", now, db.itemDao.getEntity(id)!!.updatedAt)
+        synced()
+
+        val local = db.itemDao.getEntity(id)!!
+        assertEquals("Lamp (tablet)", local.name)
+        assertEquals(800.0, local.price, 0.0)
+        assertEquals("SYNCED", local.syncStatus)
+        assertEquals("Lamp (tablet)", server.items.getValue(uuid).name)
+        assertEquals(800.0, server.items.getValue(uuid).currentPrice!!, 0.0)
+    }
+
+    @Test
+    fun aLateOfflineEditDoesNotRollBackANewerServerPrice() = runTest {
+        val id = addItem("Lamp", price = 1_000.0)
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        server.serverPrice(uuid, 800.0, at = now + 1_000)
+
+        now += 60_000
+        items.upsert(items.getItem(id)!!.copy(note = "for the desk"))
+        synced()
+
+        assertEquals(800.0, server.items.getValue(uuid).currentPrice!!, 0.0)
+        assertEquals("for the desk", server.items.getValue(uuid).note)
+        assertEquals(800.0, db.itemDao.getEntity(id)!!.price, 0.0)
+    }
+
+    @Test
+    fun aPriceTypedHereAfterTheServersWins() = runTest {
+        val id = addItem("Lamp", price = 1_000.0)
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        server.serverPrice(uuid, 800.0, at = now + 1_000)
+
+        now += 60_000
+        items.upsert(items.getItem(id)!!.copy(price = 700.0))
+        synced()
+
+        assertEquals(700.0, server.items.getValue(uuid).currentPrice!!, 0.0)
+        assertEquals(700.0, db.itemDao.getEntity(id)!!.price, 0.0)
+        assertEquals("SYNCED", db.itemDao.getEntity(id)!!.syncStatus)
+    }
+
+    @Test
+    fun aLocalDeleteLosesToANewerEditElsewhereAndTheItemComesBack() = runTest {
+        val id = addItem("Lamp")
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        val serverItem = server.items.getValue(uuid)
+        server.items[uuid] = serverItem.copy(name = "Lamp (tablet)", updatedAt = now + 5_000, changeSeq = serverItem.changeSeq + 100)
+
+        now += 1_000
+        items.delete(id)
+        synced()
+
+        val back = db.itemDao.getByUuid(uuid)
+        assertNotNull(back)
+        assertEquals("Lamp (tablet)", back!!.name)
+        assertNull(server.items.getValue(uuid).deletedAt)
+    }
+
+    @Test
     fun deletesFromOtherDevicesAreApplied() = runTest {
         val gone = addItem("Gone")
         val kept = addItem("Kept")

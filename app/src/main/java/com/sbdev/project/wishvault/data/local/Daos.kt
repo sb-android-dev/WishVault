@@ -76,9 +76,14 @@ interface WishItemDao {
         "SELECT * FROM wish_list_items WHERE is_purchased = 0 AND normalized_url IS NOT NULL " +
             "AND (last_checked_at IS NULL OR last_checked_at < :checkedBefore) " +
             "AND (:onlyServerBlocked = 0 OR server_check_blocked = 1) " +
+            "AND (stock_status IS NULL OR stock_status != 'GONE') " +
             "ORDER BY CASE WHEN last_checked_at IS NULL THEN 0 ELSE 1 END, last_checked_at ASC LIMIT :limit"
     )
     suspend fun getDueForPriceCheck(checkedBefore: Long, limit: Int, onlyServerBlocked: Boolean): List<WishItemWithCategory>
+
+    /** Stock bookkeeping from a price check: not a user edit, so the sync status stays. */
+    @Query("UPDATE wish_list_items SET stock_status = :status, gone_since = :goneSince WHERE id = :id")
+    suspend fun setStock(id: Long, status: String?, goneSince: Long?)
 
     @Transaction
     @Query("SELECT * FROM wish_list_items WHERE product_hash = :productHash")
@@ -115,8 +120,11 @@ interface WishItemDao {
     suspend fun getIdsByUuids(uuids: List<String>): List<Long>
 
     /** Marks an uploaded item synced unless it was edited after [updatedAt] was read. */
-    @Query("UPDATE wish_list_items SET sync_status = 'SYNCED' WHERE id = :id AND updated_at = :updatedAt")
-    suspend fun markSynced(id: Long, updatedAt: Long)
+    @Query(
+        "UPDATE wish_list_items SET sync_status = 'SYNCED' " +
+            "WHERE id = :id AND updated_at = :updatedAt AND price_updated_at = :priceUpdatedAt"
+    )
+    suspend fun markSynced(id: Long, updatedAt: Long, priceUpdatedAt: Long)
 
     @Query("SELECT * FROM wish_list_items WHERE sync_status = 'PENDING' ORDER BY id")
     suspend fun getPending(): List<WishItemEntity>
@@ -131,7 +139,8 @@ interface WishItemDao {
     /** A price drop reported by the server (push): not marked for upload, the server has it. */
     @Query(
         "UPDATE wish_list_items SET item_price = :newPrice, previous_price = :previousPrice, has_unread_drop = 1, " +
-            "is_alert_dismissed = 0, last_checked_at = :checkedAt WHERE id = :id"
+            "is_alert_dismissed = 0, last_checked_at = :checkedAt, " +
+            "price_updated_at = MAX(price_updated_at, :checkedAt) WHERE id = :id"
     )
     suspend fun applyPushedDrop(id: Long, newPrice: Double, previousPrice: Double, checkedAt: Long)
 
@@ -216,14 +225,22 @@ interface WishlistDao {
     @Query(
         """
         SELECT w.*,
-               COALESCE(SUM(CASE WHEN i.is_purchased = 0 THEN 1 ELSE 0 END), 0) AS pending_count,
-               COALESCE(SUM(CASE WHEN i.is_purchased = 0 THEN i.item_price ELSE 0 END), 0) AS pending_total
+               COALESCE(SUM(CASE WHEN i.is_purchased = 0 THEN 1 ELSE 0 END), 0) AS pending_count
         FROM wishlists w LEFT JOIN wish_list_items i ON i.list_id = w.id
         GROUP BY w.id
         ORDER BY w.sort_index ASC, w.id ASC
         """
     )
     fun observeSummaries(): Flow<List<WishlistSummaryRow>>
+
+    /** Each list's pending total per item currency (null: the app's), for [observeSummaries]. */
+    @Query(
+        """
+        SELECT list_id, currency, SUM(item_price) AS total FROM wish_list_items
+        WHERE is_purchased = 0 GROUP BY list_id, currency
+        """
+    )
+    fun observePendingTotals(): Flow<List<ListCurrencyTotalRow>>
 
     @Query("SELECT * FROM wishlists WHERE id = :id")
     fun observe(id: Long): Flow<WishlistEntity?>

@@ -7,10 +7,16 @@ object PriceParser {
 
     /**
      * Machine-readable values (JSON-LD, meta tags, microdata): `453`, `"453.00"`, and the common
-     * deviation `"1,299.00"`. Commas are treated as thousands separators.
+     * deviations `"1,299.00"` (commas as thousands separators) and, from European shops, `"89,90"`
+     * (a comma followed by one or two digits is the decimal point).
      */
-    fun parseMachine(value: String?): Double? =
-        value?.trim()?.replace(",", "")?.toDoubleOrNull()?.takeIf(::isPlausible)
+    fun parseMachine(value: String?): Double? {
+        val v = value?.trim() ?: return null
+        val normalized = if (decimalComma.matches(v)) v.replace(',', '.') else v.replace(",", "")
+        return normalized.toDoubleOrNull()?.takeIf(::isPlausible)
+    }
+
+    private val decimalComma = Regex("""\d+,\d{1,2}""")
 
     /**
      * Human-readable text such as `₹1,299.00`, `$12.99`, `1.299,00 €`, `M.R.P: ₹1,499`. Uses the
@@ -42,9 +48,18 @@ object PriceParser {
             '€' in t -> "EUR"
             '£' in t -> "GBP"
             '¥' in t || '￥' in t -> "JPY"
-            else -> null // "$" is shared by many currencies
+            "د.إ" in t -> "AED"
+            else -> prefixedDollar.find(t)?.let { dollarPrefixes[it.groupValues[1].uppercase()] }
+                ?: isoCode.find(t)?.value // a bare "$" is shared by many currencies: null
         }
     }
+
+    /** "US$ 20", "C$20", "A$ 20", "S$20": dollars that name their country. */
+    private val prefixedDollar = Regex("""(?<![A-Za-z])(US|CA|C|AU|A|S)\s?\$""", RegexOption.IGNORE_CASE)
+    private val dollarPrefixes = mapOf("US" to "USD", "CA" to "CAD", "C" to "CAD", "AU" to "AUD", "A" to "AUD", "S" to "SGD")
+
+    /** A currency code written out, e.g. "USD 20" or "20 AED". */
+    private val isoCode = Regex("""(?<![A-Za-z])(USD|EUR|GBP|JPY|AUD|CAD|AED|SGD|CNY)(?![A-Za-z])""")
 
     private val numberToken = Regex("""\d[\d.,\s  ']*""")
 

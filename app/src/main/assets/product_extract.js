@@ -1,5 +1,5 @@
 // Tier 2 extractor script, run in an off-screen WebView after the product page has rendered
-// (see WebViewPageExtractor). Returns a JSON string: {url, title, image, price, blocked}.
+// (see WebViewPageExtractor). Returns a JSON string: {url, title, image, price, blocked, unavailable}.
 // `price` is display text such as "₹1,899"; Kotlin parses it. Keep this free of ES2015+ features
 // that very old WebViews lack.
 (function () {
@@ -57,7 +57,18 @@
   }
 
   var host = location.hostname.replace(/^(www|m|smile)\./, '');
-  var out = { url: location.href, title: '', image: '', price: '', blocked: false };
+  var out = { url: location.href, title: '', image: '', price: '', blocked: false, unavailable: false };
+
+  // A store's own "can't buy this now" line, matched by its exact text (class names change).
+  function hasOwnText(re) {
+    var all = document.body ? document.body.getElementsByTagName('*') : [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.childElementCount > 0 || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName)) continue;
+      if (re.test(text(el))) return true;
+    }
+    return false;
+  }
 
   if (/^amazon\./.test(host)) {
     out.blocked = !!q('form[action*="validateCaptcha"], form[action*="Captcha"], #captchacharacters');
@@ -73,13 +84,17 @@
         if (whole) out.price = text(toPay.querySelector('.a-price-symbol')) + whole + (fraction ? '.' + fraction : '');
       }
     }
+    var stock = text(q('#availability')).toLowerCase();
+    out.unavailable = !!q('#outOfStock') || stock.indexOf('currently unavailable') >= 0 || stock.indexOf('out of stock') >= 0;
     var img = q('#landingImage, #imgBlkFront, img#main-image, img[id^="main-image"]');
     if (img) out.image = img.getAttribute('data-old-hires') || img.getAttribute('data-a-hires') || img.src || '';
   } else if (/(^|\.)flipkart\.com$/.test(host)) {
     out.title = text(q('h1'));
+    out.unavailable = hasOwnText(/^(Sold Out|Currently Unavailable|Coming Soon)!?$/i);
   }
 
-  if (!out.blocked && !PRICE.test(out.price)) out.price = prominentPrice();
+  if (out.unavailable) out.price = '';
+  else if (!out.blocked && !PRICE.test(out.price)) out.price = prominentPrice();
   if (!/^https?:/.test(out.image)) out.image = '';
   return JSON.stringify(out);
 })();

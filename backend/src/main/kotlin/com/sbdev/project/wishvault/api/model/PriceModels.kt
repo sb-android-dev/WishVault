@@ -13,6 +13,8 @@ data class PriceObservationDto(
     val checkedAt: Long,
     /** `CHECK` (a price check) or `PREVIEW` (the link preview's price, kept when adding). */
     val source: String = "CHECK",
+    /** `FOUND`, `NO_PRICE`, `OUT_OF_STOCK` or `GONE`; older apps leave it out (then: by the price). */
+    val status: String? = null,
 )
 
 @Serializable

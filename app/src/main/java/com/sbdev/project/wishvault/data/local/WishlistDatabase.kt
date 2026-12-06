@@ -18,7 +18,7 @@ import java.util.UUID
         SyncStateEntity::class,
         PendingPriceObservationEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class WishlistDatabase : RoomDatabase() {
@@ -34,7 +34,7 @@ abstract class WishlistDatabase : RoomDatabase() {
         const val DATABASE_NAME = "wish_list_db.db"
 
         val ALL_MIGRATIONS: Array<Migration> by lazy {
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
         }
     }
 }
@@ -273,6 +273,22 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
  * Version 10: prices this phone read, queued for the server to share with everyone tracking the
  * same product.
  */
+/**
+ * Version 11 (6.1): whether the item's product can be bought (out of stock, dead link), and what
+ * each queued price reading showed.
+ */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `wish_list_items` ADD COLUMN `stock_status` TEXT")
+        db.execSQL("ALTER TABLE `wish_list_items` ADD COLUMN `gone_since` INTEGER")
+        db.execSQL("ALTER TABLE `pending_price_observations` ADD COLUMN `status` TEXT NOT NULL DEFAULT 'FOUND'")
+        // Readings queued before v11 without a price were pages showing none.
+        db.execSQL("UPDATE `pending_price_observations` SET `status` = 'NO_PRICE' WHERE `price` IS NULL")
+        db.execSQL("ALTER TABLE `wish_list_items` ADD COLUMN `price_updated_at` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE `wish_list_items` SET `price_updated_at` = `updated_at`")
+    }
+}
+
 val MIGRATION_9_10 = object : Migration(9, 10) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(

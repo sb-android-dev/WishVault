@@ -33,8 +33,21 @@ data class Wishlist(
 data class WishlistSummary(
     val wishlist: Wishlist,
     val pendingCount: Int,
-    val pendingTotal: Double,
+    val pendingTotal: Totals,
 )
+
+/** Whether an item's product can be bought, as the price checks found. */
+enum class StockStatus {
+    IN_STOCK,
+    OUT_OF_STOCK,
+
+    /** The link is dead (confirmed by two checks a day apart): no longer checked until it changes. */
+    GONE;
+
+    companion object {
+        fun fromName(name: String?): StockStatus? = entries.firstOrNull { it.name == name }
+    }
+}
 
 /** Cloud-sync state of a local record (Phase 3). Any local change makes a record [PENDING]. */
 enum class SyncStatus {
@@ -80,6 +93,12 @@ data class WishItem(
     val isAlertDismissed: Boolean = false,
     /** Last automated price check, or null if never checked. */
     val lastCheckedAt: Long? = null,
+    /** Whether the product can be bought, as the price checks last found; null: not known. */
+    val stockStatus: StockStatus? = null,
+    /** First of the dead-link reads not yet confirmed (see `StockRules`); null: none. */
+    val goneSince: Long? = null,
+    /** Edit time of the price fields; [updatedAt] covers the rest (they sync apart). */
+    val priceUpdatedAt: Long = updatedAt,
     val syncStatus: SyncStatus = SyncStatus.PENDING,
 ) {
     val isAtTargetPrice: Boolean get() = targetPrice != null && price <= targetPrice

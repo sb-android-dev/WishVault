@@ -51,6 +51,15 @@ data class WishItemEntity(
      * itself while signed in. Comes from sync; v9.
      */
     @ColumnInfo(name = "server_check_blocked", defaultValue = "0") val serverCheckBlocked: Boolean = false,
+    /** [com.sbdev.project.wishvault.domain.model.StockStatus] name, or null; v11. */
+    @ColumnInfo(name = "stock_status") val stockStatus: String? = null,
+    /** First unconfirmed dead-link read (phone only); v11. */
+    @ColumnInfo(name = "gone_since") val goneSince: Long? = null,
+    /**
+     * Edit time of the price fields (price, initial and previous price), which sync apart from
+     * the rest: [updatedAt] is the user's fields' edit time. v11.
+     */
+    @ColumnInfo(name = "price_updated_at", defaultValue = "0") val priceUpdatedAt: Long,
 )
 
 @Entity(tableName = "category_items", indices = [Index(value = ["uuid"], unique = true)])
@@ -106,6 +115,8 @@ data class PendingPriceObservationEntity(
     @ColumnInfo(name = "checked_at") val checkedAt: Long,
     /** `CHECK` or `PREVIEW` (the link preview's price, kept when adding the item). */
     val source: String,
+    /** What the page showed: `FOUND`, `NO_PRICE`, `OUT_OF_STOCK` or `GONE`; v11. */
+    @ColumnInfo(defaultValue = "FOUND") val status: String = "FOUND",
 )
 
 /** Single-row sync bookkeeping (row [id] 0). */
@@ -153,7 +164,12 @@ data class PendingItemRow(
 data class WishlistSummaryRow(
     @Embedded val list: WishlistEntity,
     @ColumnInfo(name = "pending_count") val pendingCount: Int,
-    @ColumnInfo(name = "pending_total") val pendingTotal: Double,
+)
+
+data class ListCurrencyTotalRow(
+    @ColumnInfo(name = "list_id") val listId: Long,
+    val currency: String?,
+    val total: Double,
 )
 
 data class ItemLinkRow(

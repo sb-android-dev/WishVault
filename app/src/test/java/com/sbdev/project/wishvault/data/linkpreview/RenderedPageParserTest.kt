@@ -77,4 +77,16 @@ class RenderedPageParserTest {
     private companion object {
         const val URL = "https://www.flipkart.com/hrx-track-pants/p/itm123"
     }
+
+    @Test
+    fun `an unavailable page gives no price, whatever is still on screen`() {
+        val raw = jsValue("""{"url":"$URL","title":"iPhone 13","image":"","price":"","blocked":false,"unavailable":true}""")
+        assertTrue(RenderedPageParser.parseFields(raw)!!.unavailable)
+
+        val html = """<html><head><script type="application/ld+json">{"@type":"Product","offers":{"price":"49999","priceCurrency":"INR"}}</script></head></html>"""
+        val preview = RenderedPageParser.toPreview(fields(price = "₹49,999", title = "iPhone 13").copy(unavailable = true), html)!!
+        assertEquals(com.sbdev.project.wishvault.product.page.Availability.OUT_OF_STOCK, preview.availability)
+        assertNull(preview.price)
+        assertEquals("iPhone 13", preview.title)
+    }
 }

@@ -124,6 +124,27 @@ not from phones, so **phones check prices** and the server coordinates:
 - Each phone reports a check it finished to `POST /prices/checks`; the app shows the account's
   last one (time, and Auto or Manual) under "Check prices", from `GET /prices/status`. Phones only
   check while signed in.
+- A price below a tenth of the current one is taken as a misread (an EMI amount, an accessory),
+  not a sale: the phone neither applies nor shares it, and the server ignores it too
+  (`PriceCheckRules.isPlausible`, shared by both).
+
+**Is a shop's page parsing broken?** When a shop changes its pages, its readings turn into "no
+price" (a null `price`). Run in Neon to see each shop's share over the last 3 days:
+
+```sql
+SELECT substring(i.url FROM '^https?://(?:www\.|m\.)?([^/]+)') AS store,
+       count(*) FILTER (WHERE p.price IS NULL) AS no_price,
+       count(*) AS products_read
+FROM product_prices p
+CROSS JOIN LATERAL (SELECT url FROM wishlist_items w WHERE w.product_hash = p.product_hash LIMIT 1) i
+WHERE p.observed_at > now() - INTERVAL '3 days'
+GROUP BY store
+ORDER BY no_price DESC;
+```
+
+A shop with most of its products at `no_price` needs its parser fixed: save one of its pages
+(trimmed) in `product-parsing/src/test/resources/pages/`, add it to `ProductPageFixturesTest`,
+and fix `ProductPageParser` against it. Phones also log `pages load but show no price` for it.
 
 ### Price sweep (server, off by default)
 

@@ -23,6 +23,19 @@ fun interface PriceDropNotifier {
     suspend fun show(alert: PriceDropAlert)
 }
 
+/** What a back-in-stock notification shows; [price] null: the page showed none. */
+data class BackInStockAlert(
+    val itemId: Long,
+    val name: String,
+    val imageUrl: String?,
+    val price: Double?,
+    val currency: String,
+)
+
+fun interface BackInStockNotifier {
+    suspend fun show(alert: BackInStockAlert)
+}
+
 enum class PriceDropOutcome {
     /** Saved and shown. */
     NOTIFIED,

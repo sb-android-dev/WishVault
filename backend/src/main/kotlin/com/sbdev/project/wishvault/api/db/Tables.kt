@@ -94,6 +94,10 @@ object WishlistItems : SyncedTable("wishlist_items") {
     val nextCheckAt = timestampWithTimeZone("next_check_at").nullable()
     /** The sweep keeps getting blocked: devices check this item themselves (V5). Synced. */
     val checkBlocked = bool("check_blocked").default(false)
+    /** [com.sbdev.project.wishvault.api.prices.StockStatus] name, or null: not known (V9). Synced, server-set. */
+    val stockStatus = varchar("stock_status", 16).nullable()
+    /** Edit time of the price fields (current, initial, previous price), won apart from [updatedAt] (V10). Synced. */
+    val priceUpdatedAt = timestampWithTimeZone("price_updated_at")
 }
 
 /** Values of [WishlistItems.status]. */
@@ -117,6 +121,10 @@ object ProductPrices : Table("product_prices") {
     val observedBy = optFk("observed_by", Users.id, ReferenceOption.SET_NULL)
     /** [com.sbdev.project.wishvault.api.prices.ObservationSource] name. */
     val observationSource = varchar("source", 10)
+    /** [com.sbdev.project.wishvault.api.prices.ObservationStatus] name of the latest reading (V9). */
+    val status = varchar("status", 16).default("FOUND")
+    /** First dead-link reading in a row (V9); null when the latest page loaded. */
+    val goneSince = timestampWithTimeZone("gone_since").nullable()
 
     override val primaryKey = PrimaryKey(productHash)
 }

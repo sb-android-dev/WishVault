@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.ui.editor
 
+import com.sbdev.project.wishvault.domain.pricecheck.ObservedStatus
 import com.sbdev.project.wishvault.domain.pricecheck.PriceReporter
 import com.sbdev.project.wishvault.domain.pricecheck.PriceSource
 import com.sbdev.project.wishvault.product.price.PagePrice
@@ -63,6 +64,8 @@ data class EditorUiState(
     val isEditing: Boolean = false,
     val name: String = "",
     val price: String = "",
+    /** The item's currency (ISO 4217); null until loaded. */
+    val currency: String? = null,
     val categoryId: Long? = null,
     val priority: Priority = Priority.MEDIUM,
     val link: String = "",
@@ -236,6 +239,7 @@ class ItemEditorViewModel @Inject constructor(
                     isLoading = false,
                     name = item.name,
                     price = Money.toInput(item.price),
+                    currency = item.currency ?: settings.settings.first().currencyCode,
                     categoryId = item.category.id,
                     priority = item.priority,
                     link = item.link,
@@ -247,11 +251,12 @@ class ItemEditorViewModel @Inject constructor(
                 )
             }
         } else {
-            val listId = settings.settings.first().selectedListId
+            val appSettings = settings.settings.first()
             _state.update {
                 it.copy(
                     isLoading = false,
-                    listId = listId,
+                    listId = appSettings.selectedListId,
+                    currency = appSettings.currencyCode,
                     name = route.sharedTitle.orEmpty(),
                     link = route.sharedUrl.orEmpty(),
                 )
@@ -263,6 +268,9 @@ class ItemEditorViewModel @Inject constructor(
     fun onNameChange(v: String) = _state.update { it.copy(name = v, nameError = false) }
     fun onPriceChange(v: String) = _state.update {
         it.copy(price = v.filterPriceInput(), priceError = false, pagePrice = it.pagePrice?.copy(autofilled = false))
+    }
+    fun onCurrencyChange(code: String) = _state.update {
+        it.copy(currency = code, pagePrice = it.pagePrice?.copy(autofilled = false))
     }
     fun onCategoryChange(id: Long) = _state.update { it.copy(categoryId = id) }
     fun onPriorityChange(p: Priority) = _state.update { it.copy(priority = p) }
@@ -302,11 +310,15 @@ class ItemEditorViewModel @Inject constructor(
                     val image = preview.imageUrl.takeIf { it.startsWith("http") }
                     val pagePrice = preview.price
                     previewedPrice = pagePrice?.let { PagePrice(it, preview.currency) to System.currentTimeMillis() }
-                    // Only fill prices in the app's currency; otherwise just show what the page says.
-                    val sameCurrency = preview.currency == null || preview.currency == appCurrency
-                    val autofill = pagePrice != null && sameCurrency && s.price.isBlank()
+                    // Fill an empty price with the page's, switching the item to the page's currency
+                    // when it's one the app offers; otherwise just show what the page says.
+                    val itemCurrency = s.currency ?: appCurrency
+                    val pageCurrency = preview.currency?.takeIf { it in Money.supportedCurrencies }
+                    val usable = preview.currency == null || pageCurrency != null
+                    val autofill = pagePrice != null && usable && s.price.isBlank()
                     s.copy(
                         price = if (autofill) Money.toInput(pagePrice) else s.price,
+                        currency = if (autofill && pageCurrency != null) pageCurrency else itemCurrency,
                         priceError = s.priceError && !autofill,
                         pagePrice = pagePrice?.let {
                             PagePriceHint(Money.format(it, preview.currency ?: appCurrency), autofilled = autofill)
@@ -386,8 +398,12 @@ class ItemEditorViewModel @Inject constructor(
                     return@launch
                 }
             }
-            val newItemCurrency = if (base == null) settings.settings.first().currencyCode else null
-            val item = (base ?: WishItem(name = "", price = 0.0, category = category, currency = newItemCurrency)).copy(
+            val appCurrency = settings.settings.first().currencyCode
+            val chosen = s.currency ?: appCurrency
+            // An old item without its own currency keeps following the app's unless it's changed.
+            val currency = if (base != null && base.currency == null && chosen == appCurrency) null else chosen
+            val item = (base ?: WishItem(name = "", price = 0.0, category = category)).copy(
+                currency = currency,
                 name = s.name.trim(),
                 price = price,
                 category = category,
@@ -405,7 +421,7 @@ class ItemEditorViewModel @Inject constructor(
                 // A price the page showed (not one typed in) is shared with others tracking the product.
                 val read = previewedPrice
                 if (read != null && s.pagePrice?.autofilled == true && item.link.isNotBlank()) {
-                    appScope.launch { runCatching { priceReporter.report(id, read.first, read.second, PriceSource.PREVIEW) } }
+                    appScope.launch { runCatching { priceReporter.report(id, read.first, read.second, PriceSource.PREVIEW, ObservedStatus.FOUND) } }
                 }
                 // Clean up photos that were replaced or abandoned.
                 (sessionPhotos - setOfNotNull(item.imageUrl)).forEach { imageStorage.deleteIfLocal(it) }

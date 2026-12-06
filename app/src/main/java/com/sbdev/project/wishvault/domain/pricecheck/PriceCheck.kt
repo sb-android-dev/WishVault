@@ -15,8 +15,14 @@ sealed interface PageRead {
     /** The page shows [price]. */
     data class Found(val price: PagePrice) : PageRead
 
-    /** The page loaded but shows no price (e.g. out of stock). */
+    /** The page loaded but shows no price, and doesn't say why. */
     data object NoPrice : PageRead
+
+    /** The page says the product can't be bought now (any price on it is stale). */
+    data object OutOfStock : PageRead
+
+    /** The link is dead: 404/410, or the shop redirected to its home or search page. */
+    data object Gone : PageRead
 
     /** The page couldn't be read: network error, or the shop refused (bot check). */
     data object Failed : PageRead
@@ -36,12 +42,24 @@ enum class PriceSource {
     PREVIEW,
 }
 
+/** What a page read showed, as the server is told. */
+enum class ObservedStatus {
+    FOUND,
+
+    /** No price (or only a misread one). */
+    NO_PRICE,
+    OUT_OF_STOCK,
+
+    /** A dead link. */
+    GONE,
+}
+
 /**
- * Hands a price this phone read on an item's page to the server, which shares it with everyone
- * tracking the same product. [price] null: the page showed none.
+ * Hands what this phone read on an item's page to the server, which shares it with everyone
+ * tracking the same product. [price] null: the page showed none ([status] says why).
  */
 fun interface PriceReporter {
-    suspend fun report(itemId: Long, price: PagePrice?, checkedAt: Long, source: PriceSource)
+    suspend fun report(itemId: Long, price: PagePrice?, checkedAt: Long, source: PriceSource, status: ObservedStatus)
 }
 
 /**
@@ -54,8 +72,8 @@ fun interface PriceReporter {
  * the run (its items stay due).
  *
  * [onDrop] is told of each drop found, with the item as it was before the check and the new
- * price (to notify the user); [reporter] gets every page read, to share it. Failures in either
- * don't stop the run.
+ * price (to notify the user); [onBackInStock] of each item found available again after being out
+ * of stock; [reporter] gets every page read, to share it. Failures in these don't stop the run.
  */
 class PriceCheckRunner(
     private val items: WishItemRepository,
@@ -63,9 +81,24 @@ class PriceCheckRunner(
     private val now: () -> Long,
     private val pauseMs: () -> Long = { Random.nextLong(MIN_PAUSE_MS, MAX_PAUSE_MS + 1) },
     private val onDrop: suspend (item: WishItem, newPrice: Double) -> Unit = { _, _ -> },
-    private val reporter: PriceReporter = PriceReporter { _, _, _, _ -> },
+    private val reporter: PriceReporter = PriceReporter { _, _, _, _, _ -> },
+    private val onBackInStock: suspend (item: WishItem) -> Unit = {},
 ) {
-    data class Summary(val checked: Int, val dropped: Int, val increased: Int, val notFound: Int)
+    /**
+     * [misread]: prices ignored as implausible (see [PriceCheckRules.isPlausible]).
+     * [storesWithoutPrices]: shops whose pages loaded [STORE_CHANGE_PAGES]+ times this run without a
+     * single price: probably changed their pages, so the parser needs a look.
+     */
+    data class Summary(
+        val checked: Int,
+        val dropped: Int,
+        val increased: Int,
+        val notFound: Int,
+        val misread: Int = 0,
+        val storesWithoutPrices: List<String> = emptyList(),
+        val outOfStock: Int = 0,
+        val gone: Int = 0,
+    )
 
     /**
      * @param appCurrency used for items without their own currency.
@@ -94,6 +127,11 @@ class PriceCheckRunner(
         var dropped = 0
         var increased = 0
         var notFound = 0
+        var misread = 0
+        var outOfStock = 0
+        var gone = 0
+        val loadedPerStore = mutableMapOf<String, Int>()
+        val pricedStores = mutableSetOf<String>()
         val failuresInRow = mutableMapOf<String?, Int>()
         var requests = 0
         for (item in due) {
@@ -105,9 +143,25 @@ class PriceCheckRunner(
                 readSafely(url)
             }
             failuresInRow[store] = if (read == PageRead.Failed) failuresInRow.getOrDefault(store, 0) + 1 else 0
-            if (read != PageRead.Failed) share(item, (read as? PageRead.Found)?.price, time)
+            val found = (read as? PageRead.Found)?.price
+            // A price far below the current one is a misread, not a sale: neither applied nor shared.
+            val plausible = found?.takeIf { PriceCheckRules.isPlausible(item.price, it.amount) }
+            if (found != null && plausible == null) misread++
+            if (store != null && read != PageRead.Failed && read != PageRead.Gone) {
+                loadedPerStore[store] = loadedPerStore.getOrDefault(store, 0) + 1
+                // An out-of-stock page was understood too: the parser works for this shop.
+                if (plausible != null || read == PageRead.OutOfStock) pricedStores += store
+            }
+            val status = when (read) {
+                is PageRead.Found -> if (plausible != null) ObservedStatus.FOUND else ObservedStatus.NO_PRICE
+                PageRead.NoPrice -> ObservedStatus.NO_PRICE
+                PageRead.OutOfStock -> ObservedStatus.OUT_OF_STOCK.also { outOfStock++ }
+                PageRead.Gone -> ObservedStatus.GONE.also { gone++ }
+                PageRead.Failed -> null
+            }
+            if (status != null) share(item, plausible, time, status)
 
-            val observed = (read as? PageRead.Found)?.price?.takeIf { PriceCheckRules.accepts(it, item.currency ?: appCurrency) }?.amount
+            val observed = plausible?.takeIf { PriceCheckRules.accepts(it, item.currency ?: appCurrency) }?.amount
             checked++
             when (items.recordPriceCheck(item.id, observed, time)) {
                 PriceChange.DROPPED -> {
@@ -118,8 +172,20 @@ class PriceCheckRunner(
                 PriceChange.NOT_FOUND -> notFound++
                 PriceChange.UNCHANGED -> Unit
             }
+            val seen = when (read) {
+                is PageRead.Found -> StockSeen.AVAILABLE
+                PageRead.NoPrice -> StockSeen.UNKNOWN
+                PageRead.OutOfStock -> StockSeen.OUT_OF_STOCK
+                PageRead.Gone -> StockSeen.GONE
+                PageRead.Failed -> null
+            }
+            if (seen != null) {
+                quietly { items.recordStock(item.id, seen, time) }
+                if (StockRules.isBackInStock(item.stockStatus, seen)) quietly { onBackInStock(item) }
+            }
         }
-        return Summary(checked, dropped, increased, notFound)
+        val storesWithoutPrices = loadedPerStore.filter { (store, pages) -> pages >= STORE_CHANGE_PAGES && store !in pricedStores }.keys
+        return Summary(checked, dropped, increased, notFound, misread, storesWithoutPrices.sorted(), outOfStock, gone)
     }
 
     private suspend fun readSafely(url: String): PageRead = try {
@@ -132,8 +198,8 @@ class PriceCheckRunner(
 
     private suspend fun notifyDrop(item: WishItem, newPrice: Double) = quietly { onDrop(item, newPrice) }
 
-    private suspend fun share(item: WishItem, price: PagePrice?, time: Long) =
-        quietly { reporter.report(item.id, price, time, PriceSource.CHECK) }
+    private suspend fun share(item: WishItem, price: PagePrice?, time: Long, status: ObservedStatus) =
+        quietly { reporter.report(item.id, price, time, PriceSource.CHECK, status) }
 
     private suspend fun quietly(block: suspend () -> Unit) {
         try {
@@ -154,6 +220,9 @@ class PriceCheckRunner(
         const val MAX_ITEMS_PER_RUN = 20
         const val MAX_PER_STORE = 8
         const val STORE_FAILURES = 2
+
+        /** Pages of one shop that loaded without a price, in one run, before it's flagged as changed. */
+        const val STORE_CHANGE_PAGES = 3
         const val MIN_PAUSE_MS = 4_000L
         const val MAX_PAUSE_MS = 10_000L
 

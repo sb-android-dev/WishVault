@@ -87,6 +87,7 @@ class PriceObservationTest {
                 it[WishlistItems.currency] = currency
                 it[createdAt] = created
                 it[updatedAt] = created
+                it[priceUpdatedAt] = created
             }
         }
         return itemId
@@ -264,6 +265,87 @@ class PriceObservationTest {
 
         clock = clock.plusSeconds(21 * 3600)
         assertEquals(setOf(bobSame, bobOther, bobUnhashed), runBlocking { service.dueItems(bob) }.toSet())
+    }
+
+    // Out of stock and dead links
+
+    private fun shown(itemId: Uuid, status: ObservationStatus, at: OffsetDateTime = now) =
+        PriceObservation(itemId, null, null, at, ObservationSource.CHECK, status)
+
+    private fun stock(id: Uuid) = row(id)[WishlistItems.stockStatus]
+
+    @Test
+    fun `out of stock reaches every tracker, and coming back is pushed to each of them`() {
+        val alice = user("alice-phone")
+        val bob = user("bob-phone", "bob-tablet")
+        val aliceItem = item(alice, price = "2899.00")
+        val bobItem = item(bob, price = "2899.00")
+
+        report(alice, shown(aliceItem, ObservationStatus.OUT_OF_STOCK))
+        assertEquals("OUT_OF_STOCK", stock(aliceItem))
+        assertEquals("OUT_OF_STOCK", stock(bobItem))
+        assertEquals(BigDecimal("2899.00"), price(bobItem), "the price is left as it was")
+        assertEquals(emptyList(), sent)
+
+        clock = clock.plusSeconds(24 * 3600)
+        report(alice, observed(aliceItem, 2899.0, at = now))
+        assertEquals("IN_STOCK", stock(bobItem))
+        val pushes = sent.filter { it.data["type"] == "back_in_stock" }
+        assertEquals(setOf(listOf("alice-phone"), listOf("bob-phone", "bob-tablet")), pushes.map { it.tokens }.toSet())
+        assertEquals(bobItem.toString(), pushes.single { it.data["uid"] == bob }.data["itemId"])
+        assertEquals(now.toInstant().toEpochMilli().toString(), pushes.first().data["checkedAt"])
+
+        sent.clear()
+        clock = clock.plusSeconds(24 * 3600)
+        report(alice, observed(aliceItem, 2899.0, at = now))
+        assertEquals(emptyList(), sent, "still in stock: nothing to tell")
+    }
+
+    @Test
+    fun `an item whose stock isn't known stays so when a price is read`() {
+        val alice = user()
+        val aliceItem = item(alice)
+        val seq = row(aliceItem)[WishlistItems.changeSeq]
+        report(alice, observed(aliceItem, 3199.0))
+        assertNull(stock(aliceItem))
+        assertEquals(seq, row(aliceItem)[WishlistItems.changeSeq])
+    }
+
+    @Test
+    fun `a dead link is believed on a second reading a day later, and then isn't due`() {
+        val alice = user()
+        val bob = user()
+        val aliceItem = item(alice)
+        val bobItem = item(bob)
+
+        report(alice, shown(aliceItem, ObservationStatus.GONE))
+        assertNull(stock(bobItem), "one dead reading could be a hiccup")
+        assertEquals(now, productPrice("shoe")!![ProductPrices.goneSince])
+
+        clock = clock.plusSeconds(10 * 3600)
+        report(alice, shown(aliceItem, ObservationStatus.GONE, at = now))
+        assertNull(stock(bobItem), "too soon")
+
+        clock = clock.plusSeconds(11 * 3600)
+        report(alice, shown(aliceItem, ObservationStatus.GONE, at = now))
+        assertEquals("GONE", stock(bobItem))
+        assertEquals("GONE", stock(aliceItem))
+
+        clock = clock.plusSeconds(30 * 3600)
+        assertEquals(emptyList(), runBlocking { service.dueItems(bob) }, "dead links aren't checked again")
+    }
+
+    @Test
+    fun `a page that loads in between starts the dead-link count again`() {
+        val alice = user()
+        val aliceItem = item(alice)
+        report(alice, shown(aliceItem, ObservationStatus.GONE))
+        clock = clock.plusSeconds(10 * 3600)
+        report(alice, shown(aliceItem, ObservationStatus.NO_PRICE, at = now))
+        assertNull(productPrice("shoe")!![ProductPrices.goneSince])
+        clock = clock.plusSeconds(11 * 3600)
+        report(alice, shown(aliceItem, ObservationStatus.GONE, at = now))
+        assertNull(stock(aliceItem))
     }
 
     // "Check prices" button

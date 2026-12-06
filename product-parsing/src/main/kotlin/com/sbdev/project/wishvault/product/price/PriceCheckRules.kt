@@ -20,5 +20,16 @@ object PriceCheckRules {
     fun accepts(page: PagePrice, itemCurrency: String): Boolean =
         page.currency == null || page.currency.equals(itemCurrency, ignoreCase = true)
 
+    /**
+     * A page price far below the current one is more likely a misread (an EMI amount, an
+     * accessory's price, a store that changed its pages) than a 90% sale: it isn't applied.
+     * Without a current price ([current] null or 0) anything goes.
+     */
+    fun isPlausible(current: Double?, observed: Double): Boolean =
+        current == null || current <= 0.0 || observed >= current * MIN_PLAUSIBLE_RATIO
+
+    /** Prices below this fraction of the current one are treated as misreads. */
+    const val MIN_PLAUSIBLE_RATIO = 0.10
+
     private const val EPSILON = 0.005
 }

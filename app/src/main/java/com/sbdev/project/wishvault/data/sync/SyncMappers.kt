@@ -81,6 +81,7 @@ internal fun WishItemEntity.toBody(listUuid: String, categoryUuid: String?): Ite
         targetDate = optionalTime(targetDate),
         createdAt = time(createdAt),
         updatedAt = time(updatedAt),
+        priceUpdatedAt = time(priceUpdatedAt),
     )
 }
 
@@ -143,5 +144,45 @@ internal fun ItemDto.toEntity(local: WishItemEntity?, listId: Long, categoryId: 
         lastCheckedAt = listOfNotNull(local?.lastCheckedAt, lastCheckedAt).maxOrNull(),
         syncStatus = SyncStatus.SYNCED.name,
         serverCheckBlocked = checkBlocked,
+        stockStatus = stockStatus,
+        // A dead-link doubt is the phone's own; the server's confirmed GONE clears it.
+        goneSince = local?.goneSince?.takeIf { stockStatus != "GONE" },
+        priceUpdatedAt = priceUpdatedAt ?: updatedAt,
     )
 }
+
+/** This row with [local]'s user fields (everything but the price fields): the local edit is newer. */
+internal fun WishItemEntity.withUserFieldsOf(local: WishItemEntity): WishItemEntity {
+    val sameProduct = local.link == link
+    return copy(
+        name = local.name,
+        categoryId = local.categoryId,
+        note = local.note,
+        link = local.link,
+        listId = local.listId,
+        priority = local.priority,
+        isPurchased = local.isPurchased,
+        purchasedAt = local.purchasedAt,
+        createdAt = local.createdAt,
+        updatedAt = local.updatedAt,
+        targetDate = local.targetDate,
+        targetPrice = local.targetPrice,
+        imageUrl = local.imageUrl,
+        currency = local.currency,
+        normalizedUrl = local.normalizedUrl,
+        productHash = local.productHash,
+        // A link changed here points at another product: the server's stock is the old one's.
+        stockStatus = if (sameProduct) stockStatus else local.stockStatus,
+        goneSince = if (sameProduct) goneSince else local.goneSince,
+    )
+}
+
+/** This row with [local]'s price fields: the local price is newer. */
+internal fun WishItemEntity.withPriceFieldsOf(local: WishItemEntity): WishItemEntity = copy(
+    price = local.price,
+    initialPrice = local.initialPrice,
+    previousPrice = local.previousPrice,
+    priceUpdatedAt = local.priceUpdatedAt,
+    hasUnreadDrop = local.hasUnreadDrop,
+    isAlertDismissed = local.isAlertDismissed,
+)

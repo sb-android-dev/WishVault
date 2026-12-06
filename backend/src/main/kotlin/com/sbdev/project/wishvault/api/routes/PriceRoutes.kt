@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.api.routes
 
+import com.sbdev.project.wishvault.api.prices.ObservationStatus
 import com.sbdev.project.wishvault.api.model.ApiException
 import com.sbdev.project.wishvault.api.model.DueItemsResponse
 import com.sbdev.project.wishvault.api.model.ManualCheckResponse
@@ -75,7 +76,14 @@ private fun PriceObservationDto.validated(): PriceObservation {
     if (code != null && code.length > 10) badRequest("currency must be at most 10 characters")
     val from = ObservationSource.entries.firstOrNull { it.name == source } ?: badRequest("source must be CHECK or PREVIEW")
     if (checkedAt <= 0) badRequest("checkedAt must be epoch millis")
-    return PriceObservation(id, price, code, Instant.ofEpochMilli(checkedAt).atOffset(ZoneOffset.UTC), from)
+    val shown = when (status) {
+        null -> if (price == null) ObservationStatus.NO_PRICE else ObservationStatus.FOUND
+        else -> ObservationStatus.entries.firstOrNull { it.name == status } ?: badRequest("status must be FOUND, NO_PRICE, OUT_OF_STOCK or GONE")
+    }
+    if (shown == ObservationStatus.FOUND && price == null) badRequest("a FOUND observation needs a price")
+    // Only a FOUND page's price counts; others' are stale or misread.
+    val kept = if (shown == ObservationStatus.FOUND) price else null
+    return PriceObservation(id, kept, code.takeIf { kept != null }, Instant.ofEpochMilli(checkedAt).atOffset(ZoneOffset.UTC), from, shown)
 }
 
 private fun badRequest(message: String): Nothing = throw ApiException(HttpStatusCode.BadRequest, message)

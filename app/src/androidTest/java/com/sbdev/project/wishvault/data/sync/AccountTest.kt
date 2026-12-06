@@ -222,7 +222,7 @@ class AccountTest {
             )
         }
         try {
-            FileBackupRepository(context, a.db).importJson(Uri.fromFile(file)).getOrThrow()
+            FileBackupRepository(context, a.db, NoSettings).importJson(Uri.fromFile(file)).getOrThrow()
         } finally {
             file.delete()
         }
@@ -234,5 +234,16 @@ class AccountTest {
         assertEquals(listOf("Books"), server.categories.values.filter { it.deletedAt == null }.map { it.name })
         assertEquals(listOf("Restored item"), a.db.itemDao.getAll().map { it.item.name })
         assertEquals(Wishlist.DEFAULT_ID, a.db.wishlistDao.getAll().single().id)
+    }
+
+    /** Settings the restore doesn't read. */
+    private object NoSettings : com.sbdev.project.wishvault.domain.repository.SettingsRepository {
+        override val settings = kotlinx.coroutines.flow.flowOf(com.sbdev.project.wishvault.domain.model.AppSettings())
+        override suspend fun setThemeMode(mode: com.sbdev.project.wishvault.domain.model.ThemeMode) = Unit
+        override suspend fun setDynamicColor(enabled: Boolean) = Unit
+        override suspend fun setCurrency(code: String) = Unit
+        override suspend fun setSelectedList(id: Long) = Unit
+        override suspend fun setSortOrder(order: com.sbdev.project.wishvault.domain.model.SortOrder) = Unit
+        override suspend fun setGridLayout(enabled: Boolean) = Unit
     }
 }

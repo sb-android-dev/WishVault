@@ -20,6 +20,10 @@ object Money {
         return format.format(amount)
     }
 
+    /** Amounts in several currencies, e.g. "₹12,500 + $40" (never converted or added together). */
+    fun formatAll(amounts: List<Pair<String, Double>>): String =
+        amounts.joinToString(" + ") { (code, amount) -> format(amount, code) }
+
     fun symbol(currencyCode: String): String =
         runCatching { Currency.getInstance(currencyCode).getSymbol(Locale.getDefault()) }.getOrDefault(currencyCode)
 
