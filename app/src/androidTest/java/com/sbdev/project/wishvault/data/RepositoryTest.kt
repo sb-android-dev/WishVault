@@ -307,7 +307,7 @@ class RepositoryTest {
         items.setPurchased(b, true)
         val summary = lists.observeLists().first().single()
         assertEquals(1, summary.pendingCount)
-        assertEquals(10.0, summary.pendingTotal, 0.0)
+        assertEquals(listOf("INR" to 10.0), summary.pendingTotal.inCurrencies("INR"))
     }
 
     // --- Sync bookkeeping (v8) -----------------------------------------------------------------

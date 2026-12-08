@@ -3,6 +3,7 @@ package com.sbdev.project.wishvault.domain.pricecheck
 import com.sbdev.project.wishvault.product.price.PagePrice
 import com.sbdev.project.wishvault.product.price.PriceChange
 import com.sbdev.project.wishvault.product.price.PriceCheckRules
+import com.sbdev.project.wishvault.domain.model.StockStatus
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.item
 import com.sbdev.project.wishvault.StubWishItemRepository
@@ -18,6 +19,7 @@ class PriceCheckTest {
         var askedCheckedBefore: Long? = null
         var askedLimit: Int? = null
         val recorded = mutableListOf<Pair<Long, Double?>>()
+        val stock = mutableListOf<Pair<Long, StockSeen>>()
 
         override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int, onlyServerBlocked: Boolean): List<WishItem> {
             askedCheckedBefore = checkedBefore
@@ -28,6 +30,9 @@ class PriceCheckTest {
             recorded += id to newPrice
             val current = due.first { it.id == id }.price
             return PriceCheckRules.evaluate(current, newPrice)
+        }
+        override suspend fun recordStock(id: Long, seen: StockSeen, checkedAt: Long) {
+            stock += id to seen
         }
     }
 
@@ -42,7 +47,7 @@ class PriceCheckTest {
         items: FakeItems,
         source: ProductPriceSource,
         now: Long = 1_000_000_000L,
-        reporter: PriceReporter = PriceReporter { _, _, _, _ -> },
+        reporter: PriceReporter = PriceReporter { _, _, _, _, _ -> },
         onDrop: suspend (WishItem, Double) -> Unit = { _, _ -> },
     ) = PriceCheckRunner(items, source, now = { now }, pauseMs = { 0 }, onDrop = onDrop, reporter = reporter)
 
@@ -89,7 +94,7 @@ class PriceCheckTest {
             }
         }
         val reported = mutableListOf<Pair<Long, PagePrice?>>()
-        runner(items, source, now = 77L, reporter = { id, price, at, from ->
+        runner(items, source, now = 77L, reporter = { id, price, at, from, _ ->
             assertEquals(77L, at)
             assertEquals(PriceSource.CHECK, from)
             reported += id to price
@@ -153,6 +158,71 @@ class PriceCheckTest {
     }
 
     @Test
+    fun `a price far below the current one is a misread, not applied, notified or shared`() = runTest {
+        val items = FakeItems(listOf(linked(1, 20_000.0, "https://www.amazon.in/dp/A"), linked(2, 1_000.0, "https://www.amazon.in/dp/B")))
+        val prices = mapOf(
+            "https://www.amazon.in/dp/A" to PagePrice(1_999.0, "INR"), // an EMI amount, say
+            "https://www.amazon.in/dp/B" to PagePrice(100.0, "INR"),   // a real 90% sale is the limit
+        )
+        val drops = mutableListOf<Long>()
+        val reported = mutableListOf<Pair<Long, PagePrice?>>()
+        val summary = runner(
+            items, shop(prices),
+            onDrop = { item, _ -> drops += item.id },
+            reporter = { id, price, _, _, _ -> reported += id to price },
+        ).run(appCurrency = "INR")
+
+        assertEquals(1, summary.misread)
+        assertEquals(listOf(1L to null, 2L to 100.0), items.recorded)
+        assertEquals(listOf(2L), drops)
+        assertEquals(listOf(1L to null, 2L to PagePrice(100.0, "INR")), reported)
+    }
+
+    @Test
+    fun `a shop whose pages load without any price is flagged as changed`() = runTest {
+        val items = FakeItems(
+            (1L..3L).map { linked(it, 10.0, "https://www.flipkart.com/p/$it") } +
+                (4L..6L).map { linked(it, 10.0, "https://www.amazon.in/dp/$it") } +
+                (7L..8L).map { linked(it, 10.0, "https://shop.example.com/p/$it") }
+        )
+        val prices = mapOf("https://www.amazon.in/dp/5" to PagePrice(10.0, "INR"))
+        val summary = runner(items, shop(prices)).run(appCurrency = "INR")
+        // Amazon showed a price once; the small shop had too few pages to tell.
+        assertEquals(listOf("flipkart.com"), summary.storesWithoutPrices)
+    }
+
+    @Test
+    fun `out-of-stock and dead pages are recorded and reported, an item back in stock is announced`() = runTest {
+        val items = FakeItems(
+            listOf(
+                linked(1, 100.0, "https://www.flipkart.com/p/1"),
+                linked(2, 100.0, "https://www.amazon.in/dp/2"),
+                linked(3, 100.0, "https://shop.example.com/p/3").copy(stockStatus = StockStatus.OUT_OF_STOCK),
+                linked(4, 100.0, "https://shop.example.com/p/4"),
+            )
+        )
+        val pages = mapOf(
+            "https://www.flipkart.com/p/1" to PageRead.OutOfStock,
+            "https://www.amazon.in/dp/2" to PageRead.Gone,
+            "https://shop.example.com/p/3" to PageRead.Found(PagePrice(90.0, "INR")),
+            "https://shop.example.com/p/4" to PageRead.Failed,
+        )
+        val reported = mutableListOf<Pair<Long, ObservedStatus>>()
+        val back = mutableListOf<Long>()
+        val summary = PriceCheckRunner(
+            items, { pages.getValue(it) }, now = { 0L }, pauseMs = { 0 },
+            reporter = { id, _, _, _, status -> reported += id to status },
+            onBackInStock = { back += it.id },
+        ).run(appCurrency = "INR")
+
+        assertEquals(1, summary.outOfStock)
+        assertEquals(1, summary.gone)
+        assertEquals(listOf(1L to StockSeen.OUT_OF_STOCK, 2L to StockSeen.GONE, 3L to StockSeen.AVAILABLE), items.stock)
+        assertEquals(listOf(1L to ObservedStatus.OUT_OF_STOCK, 2L to ObservedStatus.GONE, 3L to ObservedStatus.FOUND), reported)
+        assertEquals(listOf(3L), back)
+    }
+
+    @Test
     fun `waits a random pause between pages, not before the first`() = runTest {
         val items = FakeItems(listOf(linked(1, 10.0, "https://a.example/1"), linked(2, 10.0, "https://b.example/2")))
         var pauses = 0
@@ -168,7 +238,7 @@ class PriceCheckTest {
             items,
             { PageRead.Found(PagePrice(499.0, "INR")) },
             onDrop = { _, _ -> error("no notifications") },
-            reporter = { _, _, _, _ -> error("database full") },
+            reporter = { _, _, _, _, _ -> error("database full") },
         ).run(appCurrency = "INR")
         assertEquals(2, summary.dropped)
         assertEquals(2, items.recorded.size)

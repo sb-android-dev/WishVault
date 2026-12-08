@@ -1,5 +1,9 @@
 package com.sbdev.project.wishvault.data.pricecheck
 
+import com.sbdev.project.wishvault.data.push.BackInStockAlert
+import com.sbdev.project.wishvault.data.push.BackInStockNotifier
+import com.sbdev.project.wishvault.data.linkpreview.PageFetch
+import com.sbdev.project.wishvault.product.page.Availability
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.DataStore
@@ -143,6 +147,7 @@ class PriceCheckWorker @AssistedInject constructor(
     private val settings: SettingsRepository,
     private val auth: AuthRepository,
     private val notifier: PriceDropNotifier,
+    private val backInStock: BackInStockNotifier,
     private val reporter: PriceReporter,
     private val prices: PriceRemote,
     private val db: WishlistDatabase,
@@ -166,12 +171,17 @@ class PriceCheckWorker @AssistedInject constructor(
             return
         }
         val source = ProductPriceSource { url ->
-            val preview = fetcher.fetch(url)
-            val price = preview?.price
-            when {
-                preview == null -> PageRead.Failed
-                price == null -> PageRead.NoPrice
-                else -> PageRead.Found(PagePrice(price, preview.currency))
+            when (val page = fetcher.fetchPage(url)) {
+                PageFetch.Gone -> PageRead.Gone
+                PageFetch.Blocked, PageFetch.Failed -> PageRead.Failed
+                is PageFetch.Page -> {
+                    val price = page.preview.price
+                    when {
+                        page.preview.availability == Availability.OUT_OF_STOCK -> PageRead.OutOfStock
+                        price == null -> PageRead.NoPrice
+                        else -> PageRead.Found(PagePrice(price, page.preview.currency))
+                    }
+                }
             }
         }
         val force = inputData.getBoolean(KEY_FORCE, false)
@@ -179,9 +189,19 @@ class PriceCheckWorker @AssistedInject constructor(
         val notifyDrop: suspend (WishItem, Double) -> Unit = { item, newPrice ->
             notifier.show(PriceDropAlert(item.id, item.name, item.imageUrl, item.price, newPrice, item.currency ?: appCurrency))
         }
-        val summary = PriceCheckRunner(items, source, now = System::currentTimeMillis, onDrop = notifyDrop, reporter = reporter)
+        val notifyBackInStock: suspend (WishItem) -> Unit = { item ->
+            // [item] is from before the check; the price it found, if any, is saved by now.
+            val now = items.getItem(item.id) ?: item
+            backInStock.show(BackInStockAlert(item.id, item.name, item.imageUrl, now.price.takeIf { it > 0 }, item.currency ?: appCurrency))
+        }
+        val summary = PriceCheckRunner(
+            items, source, now = System::currentTimeMillis, onDrop = notifyDrop, reporter = reporter, onBackInStock = notifyBackInStock,
+        )
             .run(appCurrency = appCurrency, force = force, dueIds = if (force) null else serverDue())
         Log.i(TAG, "Price check: $summary")
+        summary.storesWithoutPrices.forEach { store ->
+            Log.w(TAG, "$store: pages load but show no price; the shop may have changed its pages")
+        }
         if (summary.checked > 0) {
             // Upload what was read, so the server can share it.
             sync.syncNow(ExistingWorkPolicy.APPEND_OR_REPLACE)

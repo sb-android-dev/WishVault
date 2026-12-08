@@ -13,6 +13,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,6 +145,7 @@ fun ItemEditorRoot(
         onSave = viewModel::onSave,
         onNameChange = viewModel::onNameChange,
         onPriceChange = viewModel::onPriceChange,
+        onCurrencyChange = viewModel::onCurrencyChange,
         onCategoryChange = viewModel::onCategoryChange,
         onPriorityChange = viewModel::onPriorityChange,
         onLinkChange = viewModel::onLinkChange,
@@ -179,6 +184,7 @@ fun ItemEditorScreen(
     onSave: () -> Unit,
     onNameChange: (String) -> Unit,
     onPriceChange: (String) -> Unit,
+    onCurrencyChange: (String) -> Unit,
     onCategoryChange: (Long) -> Unit,
     onPriorityChange: (Priority) -> Unit,
     onLinkChange: (String) -> Unit,
@@ -196,7 +202,8 @@ fun ItemEditorScreen(
     onDismissClipboardLink: () -> Unit,
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
-    val currencySymbol = Money.symbol(LocalCurrency.current)
+    val currencyCode = state.currency ?: LocalCurrency.current
+    val currencySymbol = Money.symbol(currencyCode)
 
     Scaffold(
         topBar = {
@@ -282,6 +289,7 @@ fun ItemEditorScreen(
                 onValueChange = onPriceChange,
                 label = { Text(stringResource(R.string.field_price)) },
                 prefix = { Text(currencySymbol) },
+                trailingIcon = { CurrencyPicker(currencyCode, onCurrencyChange) },
                 isError = state.priceError,
                 supportingText = when {
                     state.priceError -> ({ Text(stringResource(R.string.error_price)) })
@@ -503,6 +511,24 @@ private fun ClipboardSuggestion(url: String, onUse: () -> Unit, onDismiss: () ->
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSecondaryContainer),
             ) { Text(stringResource(R.string.clipboard_link_use), fontWeight = FontWeight.Bold) }
             IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, stringResource(R.string.clipboard_link_dismiss)) }
+        }
+    }
+}
+
+/** The item's currency, changed from a menu of the ones the app offers. */
+@Composable
+private fun CurrencyPicker(selected: String, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.field_currency)
+    TextButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = "$label: $selected" }) {
+        Text(selected)
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        Money.supportedCurrencies.forEach { code ->
+            DropdownMenuItem(
+                text = { Text("$code  ${Money.symbol(code)}") },
+                onClick = { open = false; onSelect(code) },
+            )
         }
     }
 }

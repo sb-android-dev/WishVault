@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.api.prices
 
+import com.sbdev.project.wishvault.api.jobs.BackInStock
 import com.sbdev.project.wishvault.api.jobs.FetchResult
 import com.sbdev.project.wishvault.api.jobs.PriceDrop
 import com.sbdev.project.wishvault.api.jobs.PriceDropNotifier
@@ -32,6 +33,8 @@ data class PriceCheckLimits(
     val dailyObservations: Int = 200,
     /** Observations older than this (a phone offline for long) are dropped. */
     val maxAge: Duration = 7.days,
+    /** A dead link is believed on a second dead reading at least this long after the first. */
+    val goneConfirmAfter: Duration = 20.hours,
 )
 
 /**
@@ -59,22 +62,39 @@ class PriceObservationService(
         if (allowed < fresh.size) log.warn("User {} is over the daily cap of price observations", uid)
 
         val drops = mutableListOf<PriceDrop>()
+        val restocked = mutableListOf<BackInStock>()
         var accepted = 0
         for (observation in fresh.take(allowed).sortedBy { it.checkedAt }) {
             val checkedAt = minOf(observation.checkedAt, time).truncatedTo(ChronoUnit.MILLIS)
             val clamped = observation.copy(checkedAt = checkedAt)
             val product = repository.productOf(uid, observation.itemId) ?: continue
             accepted++
-            repository.recordProductPrice(product, uid, clamped)
+            val goneSince = repository.recordProductPrice(product, uid, clamped)
             repository.stampChecked(product, checkedAt)
-            val price = clamped.price ?: continue
-            val found = FetchResult.Found(price, clamped.currency)
-            repository.trackers(product).forEach { (itemId, owner) ->
-                recorder.apply(itemId, owner, found, checkedAt)?.let(drops::add)
+            when (clamped.status) {
+                ObservationStatus.OUT_OF_STOCK -> repository.setStock(product, StockStatus.OUT_OF_STOCK)
+                ObservationStatus.GONE ->
+                    // Believed only on a second dead reading a while after the first.
+                    if (goneSince != null && !goneSince.isAfter(checkedAt.minus(limits.goneConfirmAfter.toJavaDuration()))) {
+                        repository.setStock(product, StockStatus.GONE)
+                    }
+                ObservationStatus.NO_PRICE -> Unit
+                ObservationStatus.FOUND -> {
+                    repository.setStock(product, StockStatus.IN_STOCK, onlyKnown = true)
+                        .filter { it.before == StockStatus.OUT_OF_STOCK }
+                        .forEach { restocked += BackInStock(it.userId, it.itemId, checkedAt) }
+                    val price = clamped.price ?: continue
+                    val found = FetchResult.Found(price, clamped.currency)
+                    repository.trackers(product).forEach { (itemId, owner) ->
+                        recorder.apply(itemId, owner, found, checkedAt)?.let(drops::add)
+                    }
+                }
             }
         }
         drops.forEach { notifier.notify(it) }
+        restocked.forEach { notifier.notifyBackInStock(it) }
         if (drops.isNotEmpty()) log.info("Price observations from {}: {} drop(s) pushed", uid, drops.size)
+        if (restocked.isNotEmpty()) log.info("Price observations from {}: {} back in stock", uid, restocked.size)
         return accepted
     }
 

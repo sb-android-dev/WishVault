@@ -12,6 +12,9 @@ import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
+/** A product that was out of stock is available again, for [itemId] of [userId]. */
+data class BackInStock(val userId: String, val itemId: kotlin.uuid.Uuid, val checkedAt: OffsetDateTime)
+
 /** Sends an FCM data message to some devices. */
 fun interface PushSender {
     /** Returns the tokens FCM says are gone for good (uninstalled app, other project). */
@@ -66,11 +69,16 @@ class PriceDropNotifier(
     private val sender: PushSender,
 ) {
     /** Never throws: a failed push must not fail the sweep (the next sync still brings the price). */
-    suspend fun notify(drop: PriceDrop) {
+    suspend fun notify(drop: PriceDrop) = push(drop.userId, message(drop), "Price-drop", drop.itemId)
+
+    /** As [notify], for an item whose product is back in stock. */
+    suspend fun notifyBackInStock(event: BackInStock) = push(event.userId, message(event), "Back-in-stock", event.itemId)
+
+    private suspend fun push(userId: String, data: Map<String, String>, what: String, itemId: kotlin.uuid.Uuid) {
         try {
-            val tokens = devices.tokensOf(drop.userId)
+            val tokens = devices.tokensOf(userId)
             if (tokens.isEmpty()) return
-            val gone = sender.send(tokens, message(drop))
+            val gone = sender.send(tokens, data)
             if (gone.isNotEmpty()) {
                 devices.removeTokens(gone)
                 log.info("Removed {} FCM token(s) that are no longer registered", gone.size)
@@ -78,7 +86,7 @@ class PriceDropNotifier(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log.warn("Price-drop push for item {} failed", drop.itemId, e)
+            log.warn("{} push for item {} failed", what, itemId, e)
         }
     }
 
@@ -95,6 +103,14 @@ class PriceDropNotifier(
             drop.currency?.takeIf { it.isNotBlank() }?.let { put("currency", it) }
             put("checkedAt", drop.checkedAt.toInstant().toEpochMilli().toString())
         }
+
+        /** The app's BackInStockMessage contract. */
+        fun message(event: BackInStock): Map<String, String> = mapOf(
+            "type" to "back_in_stock",
+            "uid" to event.userId,
+            "itemId" to event.itemId.toString(),
+            "checkedAt" to event.checkedAt.toInstant().toEpochMilli().toString(),
+        )
     }
 }
 

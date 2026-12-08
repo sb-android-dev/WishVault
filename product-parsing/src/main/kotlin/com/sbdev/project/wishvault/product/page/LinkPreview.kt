@@ -10,4 +10,14 @@ data class LinkPreview(
     val price: Double? = null,
     /** ISO 4217 code of [price], if known. */
     val currency: String? = null,
+    /** Whether the product can be bought now, if the page says. */
+    val availability: Availability? = null,
 )
+
+/** What a product page says about buying the product now. */
+enum class Availability {
+    IN_STOCK,
+
+    /** Sold out, unavailable, discontinued or not yet on sale: any price shown is stale. */
+    OUT_OF_STOCK,
+}

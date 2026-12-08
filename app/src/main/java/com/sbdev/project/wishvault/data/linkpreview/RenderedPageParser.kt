@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.data.linkpreview
 
+import com.sbdev.project.wishvault.product.page.Availability
 import com.sbdev.project.wishvault.product.page.LinkPreview
 import com.sbdev.project.wishvault.product.page.PriceParser
 import com.sbdev.project.wishvault.product.page.ProductPageParser
@@ -18,6 +19,8 @@ data class RenderedPageFields(
     val price: String,
     /** The page is a bot check / captcha, not the product. */
     val blocked: Boolean,
+    /** The page says the product can't be bought now (sold out, unavailable). */
+    val unavailable: Boolean = false,
 )
 
 /**
@@ -43,6 +46,7 @@ object RenderedPageParser {
             image = field("image"),
             price = field("price"),
             blocked = field("blocked") == "true",
+            unavailable = field("unavailable") == "true",
         )
     }
 
@@ -57,6 +61,17 @@ object RenderedPageParser {
         val parsed = html?.let { ProductPageParser.parse(Jsoup.parse(it, fields.url)) }
         if (html != null && parsed == null) return null // the rendered page was a bot check
 
+        val availability = if (fields.unavailable) Availability.OUT_OF_STOCK else parsed?.availability
+        if (availability == Availability.OUT_OF_STOCK) {
+            // Whatever price is still on screen is stale.
+            return LinkPreview(
+                title = fields.title.ifBlank { parsed?.title.orEmpty() },
+                imageUrl = parsed?.imageUrl?.takeIf { it.startsWith("http") } ?: fields.image.takeIf { it.startsWith("http") }.orEmpty(),
+                siteName = parsed?.siteName.orEmpty(),
+                description = parsed?.description.orEmpty(),
+                availability = availability,
+            )
+        }
         val shownPrice = PriceParser.parseDisplay(fields.price)
         val price = parsed?.price ?: shownPrice
         val currency = if (parsed?.price != null) parsed.currency
@@ -73,6 +88,7 @@ object RenderedPageParser {
             description = parsed?.description.orEmpty(),
             price = price,
             currency = currency,
+            availability = availability,
         )
     }
 }

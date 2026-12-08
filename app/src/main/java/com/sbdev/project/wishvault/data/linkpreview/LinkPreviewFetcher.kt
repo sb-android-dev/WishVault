@@ -24,12 +24,30 @@ import javax.inject.Singleton
  * that one fetch only. Some requests can still be blocked; the caller treats null as
  * "couldn't load details".
  */
+/** What loading a product page gave. */
+sealed interface PageFetch {
+    data class Page(val preview: LinkPreview) : PageFetch
+
+    /** The product is gone: HTTP 404/410, or the shop redirected to its home or search page. */
+    data object Gone : PageFetch
+
+    /** The shop refused: a bot check, 403, 429 or 503. */
+    data object Blocked : PageFetch
+
+    /** Anything else: offline, timeout, a server error, not a web page. */
+    data object Failed : PageFetch
+}
+
 @Singleton
 class LinkPreviewFetcher(private val baseClient: OkHttpClient) {
 
     @Inject constructor() : this(defaultClient())
 
-    suspend fun fetch(url: String): LinkPreview? = withContext(Dispatchers.IO) {
+    /** The page's details, or null if it couldn't be read for any reason. */
+    suspend fun fetch(url: String): LinkPreview? = (fetchPage(url) as? PageFetch.Page)?.preview
+
+    /** The page's details, or why there are none (the price checker tells dead links apart). */
+    suspend fun fetchPage(url: String): PageFetch = withContext(Dispatchers.IO) {
         val request = runCatching {
             Request.Builder()
                 .url(url)
@@ -38,20 +56,28 @@ class LinkPreviewFetcher(private val baseClient: OkHttpClient) {
                 .header("Accept-Language", "en-IN,en;q=0.9")
                 .get()
                 .build()
-        }.getOrNull() ?: return@withContext null
+        }.getOrNull() ?: return@withContext PageFetch.Failed
 
         // A fresh cookie jar per fetch: cookies follow this page's redirects and nothing else.
         val client = baseClient.newBuilder().cookieJar(InMemoryCookieJar()).build()
         try {
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
+                when (response.code) {
+                    404, 410 -> return@withContext PageFetch.Gone
+                    403, 429, 503, 529 -> return@withContext PageFetch.Blocked
+                }
+                if (!response.isSuccessful) return@withContext PageFetch.Failed
+                if (redirectedAway(request.url, response.request.url, redirected = response.priorResponse != null)) {
+                    return@withContext PageFetch.Gone
+                }
                 val type = response.body?.contentType()
-                if (type != null && type.subtype != "html" && type.subtype != "xhtml+xml") return@withContext null
+                if (type != null && type.subtype != "html" && type.subtype != "xhtml+xml") return@withContext PageFetch.Failed
                 val html = response.peekBody(MAX_BODY_BYTES).string()
                 ProductPageParser.parse(Jsoup.parse(html, response.request.url.toString()))
+                    ?.let { PageFetch.Page(it) } ?: PageFetch.Blocked // a bot-check page
             }
         } catch (e: IOException) {
-            null
+            PageFetch.Failed
         }
     }
 
@@ -68,6 +94,19 @@ class LinkPreviewFetcher(private val baseClient: OkHttpClient) {
     }
 
     companion object {
+        /**
+         * A product link that redirects to the shop's home or search page: the product is gone
+         * (shops do this instead of answering 404).
+         */
+        fun redirectedAway(asked: HttpUrl, landed: HttpUrl, redirected: Boolean): Boolean {
+            if (!redirected) return false
+            fun isProduct(url: HttpUrl) = url.encodedPath.trim('/').isNotEmpty()
+            val path = landed.encodedPath.trim('/').lowercase()
+            val home = path.isEmpty() || path in setOf("home", "index.html", "in", "en", "en-in")
+            val search = path in setOf("s", "search") || path.startsWith("search/")
+            return isProduct(asked) && (home || search)
+        }
+
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
         private const val MAX_BODY_BYTES = 4L * 1024 * 1024

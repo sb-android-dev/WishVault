@@ -18,7 +18,7 @@ import java.io.IOException
 
 /**
  * In-memory stand-in for the backend's sync API with the same rules: last-write-wins on
- * `updatedAt`, tombstones, deleting a list deletes its items, items need a known list and
+ * `updatedAt` (for items: the price fields on `priceUpdatedAt`, the rest on `updatedAt`), tombstones, deleting a list deletes its items, items need a known list and
  * category, and a change feed ordered by a sequence number.
  */
 class FakeSyncServer : SyncRemote {
@@ -36,6 +36,9 @@ class FakeSyncServer : SyncRemote {
 
     /** Called before each PUT is applied (to simulate an edit during the upload). */
     var beforePut: suspend (id: String) -> Unit = {}
+
+    /** Called before each [changes] call with its cursor (e.g. to fail one page). */
+    var beforeChanges: (since: Long) -> Unit = {}
 
     /** Overrides the client's page size for [changes] (to test paging). */
     var pageSizeOverride: Int? = null
@@ -60,8 +63,15 @@ class FakeSyncServer : SyncRemote {
     fun serverItem(id: String, listId: String, name: String, price: Double, updatedAt: Long, categoryId: String? = null, deletedAt: Long? = null) {
         items[id] = ItemDto(
             id = id, listId = listId, categoryId = categoryId, name = name, note = "", priority = 1, currentPrice = price,
-            status = "ACTIVE", isPurchased = false, createdAt = updatedAt, updatedAt = updatedAt, deletedAt = deletedAt, changeSeq = next(),
+            status = "ACTIVE", isPurchased = false, createdAt = updatedAt, updatedAt = updatedAt, priceUpdatedAt = updatedAt,
+            deletedAt = deletedAt, changeSeq = next(),
         )
+    }
+
+    /** A price check on the server: only the price fields and their time change. */
+    fun serverPrice(id: String, price: Double, at: Long) {
+        val item = items.getValue(id)
+        items[id] = item.copy(currentPrice = price, previousPrice = item.currentPrice, priceUpdatedAt = at, changeSeq = next())
     }
 
     // --- SyncRemote ---
@@ -107,19 +117,35 @@ class FakeSyncServer : SyncRemote {
             }
             if (body.name.isBlank()) return@call ApiResult.Failure(ApiError.Rejected(422, "name must not be blank", null))
             val existing = items[id]
-            val applied = existing == null || existing.updatedAt < body.updatedAt
-            if (applied) {
-                items[id] = ItemDto(
+            val bodyPriceAt = body.priceUpdatedAt ?: body.updatedAt
+            val userFields = existing == null || existing.updatedAt < body.updatedAt
+            val priceFields = existing == null || (
+                (existing.priceUpdatedAt ?: existing.updatedAt) < bodyPriceAt && (userFields || existing.deletedAt == null)
+            )
+            if (userFields || priceFields) {
+                val fromBody = ItemDto(
                     id = id, listId = body.listId, categoryId = body.categoryId, name = body.name, note = body.note,
                     url = body.url, normalizedUrl = body.normalizedUrl, productHash = body.productHash, imageUrl = body.imageUrl,
                     priority = body.priority, currentPrice = body.currentPrice, initialPrice = body.initialPrice,
                     previousPrice = body.previousPrice, targetPrice = body.targetPrice, currency = body.currency,
                     status = body.status, isPurchased = body.isPurchased, purchasedAt = body.purchasedAt,
                     targetDate = body.targetDate, createdAt = body.createdAt, updatedAt = body.updatedAt,
-                    deletedAt = body.deletedAt, changeSeq = next(),
+                    priceUpdatedAt = bodyPriceAt, deletedAt = body.deletedAt, changeSeq = next(),
                 )
+                val users = if (userFields) fromBody else existing!!.copy(changeSeq = fromBody.changeSeq)
+                items[id] = if (priceFields) {
+                    users.copy(
+                        currentPrice = fromBody.currentPrice, initialPrice = fromBody.initialPrice,
+                        previousPrice = fromBody.previousPrice, priceUpdatedAt = bodyPriceAt,
+                    )
+                } else {
+                    users.copy(
+                        currentPrice = existing!!.currentPrice, initialPrice = existing.initialPrice,
+                        previousPrice = existing.previousPrice, priceUpdatedAt = existing.priceUpdatedAt,
+                    )
+                }
             }
-            ApiResult.Success(UpsertResult(applied, items.getValue(id)))
+            ApiResult.Success(UpsertResult(userFields || priceFields, items.getValue(id)))
         }
     }
 
@@ -145,7 +171,12 @@ class FakeSyncServer : SyncRemote {
         ApiResult.Success(Unit)
     }
 
-    override suspend fun changes(since: Long, limit: Int?): ApiResult<ChangesResponse> = call("GET changes $since") {
+    override suspend fun changes(since: Long, limit: Int?): ApiResult<ChangesResponse> {
+        beforeChanges(since)
+        return changesPage(since, limit)
+    }
+
+    private fun changesPage(since: Long, limit: Int?): ApiResult<ChangesResponse> = call("GET changes $since") {
         val max = pageSizeOverride ?: limit ?: 500
         val all = (lists.values.map { it.changeSeq to it } + categories.values.map { it.changeSeq to it } + items.values.map { it.changeSeq to it })
             .filter { it.first > since }

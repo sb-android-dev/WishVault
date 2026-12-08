@@ -1,5 +1,7 @@
 package com.sbdev.project.wishvault.data.sync
 
+import org.junit.Assert.assertNotEquals
+import com.sbdev.project.wishvault.data.repository.RoomWishlistRepository
 import android.content.Context
 import android.net.Uri
 import androidx.room.Room
@@ -63,12 +65,13 @@ class AccountTest {
         val engine = SyncEngine(db, server, auth, clock) { db.clearAndSeed() }
         val items = RoomWishItemRepository(db, clock, noResolution)
         val categories = RoomCategoryRepository(db, clock)
+        val lists = RoomWishlistRepository(db, clock)
         val session = AccountSession(engine, auth, db, PushRegistration(NoDevices, NoTokens, NoStore, auth) { null })
 
-        suspend fun add(name: String, link: String = "", price: Double = 10.0): Long {
+        suspend fun add(name: String, link: String = "", price: Double = 10.0, listId: Long = Wishlist.DEFAULT_ID): Long {
             now += 1_000
             val category = categories.observeCategories().first().first()
-            return items.upsert(WishItem(name = name, price = price, category = category, link = link))
+            return items.upsert(WishItem(name = name, price = price, category = category, link = link, listId = listId))
         }
 
         suspend fun sync() = engine.sync() as SyncOutcome.Synced
@@ -91,6 +94,10 @@ class AccountTest {
 
     private val phones = mutableListOf<Phone>()
     private fun phone(uid: String? = "uid-1") = Phone(uid).also { phones += it }
+
+    private companion object {
+        const val PHONE_LINK = "https://www.amazon.in/dp/B0CHX1W1XY"
+    }
 
     @After
     fun tearDown() = phones.forEach { it.db.close() }
@@ -127,6 +134,77 @@ class AccountTest {
         // And A gets B's changes on its next sync.
         a.sync()
         assertEquals(setOf("Lamp", "Phone (B)", "socks"), a.db.itemDao.getAll().map { it.item.name }.toSet())
+    }
+
+    @Test
+    fun anItemDeletedFromTheAccountIsNotTakenOver() = runTest {
+        val a = phone()
+        val gone = a.add("Phone", link = PHONE_LINK)
+        a.sync()
+        val goneUuid = a.db.itemDao.getEntity(gone)!!.uuid
+        now += 1_000
+        a.items.delete(gone)
+        a.sync()
+
+        val b = phone()
+        val kept = b.add("Phone (B)", link = PHONE_LINK)
+        b.sync()
+
+        val keptUuid = b.db.itemDao.getEntity(kept)!!.uuid
+        assertNotEquals(goneUuid, keptUuid)
+        assertNotNull(server.items.getValue(goneUuid).deletedAt)
+        assertEquals(listOf("Phone (B)"), liveItems().map { it.name })
+    }
+
+    @Test
+    fun onlyItemsWithoutALinkInTheSameListMatchByName() = runTest {
+        val a = phone()
+        a.add("Socks", link = "https://shop.example.com/socks")
+        val birthday = a.lists.upsert(Wishlist(name = "Birthday"))
+        a.add("Lamp", listId = birthday)
+        a.sync()
+
+        val b = phone()
+        b.add("socks") // no link: not the linked one
+        b.add("lamp") // the default list, not Birthday
+        b.sync()
+
+        assertEquals(listOf("Lamp", "Socks", "lamp", "socks"), liveItems().map { it.name }.sorted())
+        assertEquals(4, b.db.itemDao.getAll().size)
+    }
+
+    @Test
+    fun twoCopiesOfOneProductOnAPhoneTakeOverOnlyOneOfTheAccounts() = runTest {
+        val a = phone()
+        a.add("Phone", link = PHONE_LINK)
+        a.sync()
+
+        val b = phone()
+        b.add("Phone (B1)", link = PHONE_LINK)
+        b.add("Phone (B2)", link = "https://www.amazon.in/Phone/dp/B0CHX1W1XY")
+        b.sync()
+
+        assertEquals(2, liveItems().size)
+        val bItems = b.db.itemDao.getAll().map { it.item }
+        assertEquals(2, bItems.size)
+        assertTrue(bItems.all { it.syncStatus == "SYNCED" && it.uuid in server.items })
+    }
+
+    @Test
+    fun theAccountsNewerVersionOfAMatchedItemWins() = runTest {
+        val b = phone()
+        b.add("Phone (B)", link = PHONE_LINK, price = 900.0) // saved on B first, before signing in
+
+        val a = phone()
+        a.add("Phone (A)", link = PHONE_LINK, price = 850.0)
+        a.sync()
+        b.sync()
+
+        val item = b.db.itemDao.getAll().single().item
+        assertEquals("Phone (A)", item.name)
+        assertEquals(850.0, item.price, 0.0)
+        assertEquals("SYNCED", item.syncStatus)
+        assertEquals(listOf("Phone (A)"), liveItems().map { it.name })
     }
 
     @Test
@@ -222,7 +300,7 @@ class AccountTest {
             )
         }
         try {
-            FileBackupRepository(context, a.db).importJson(Uri.fromFile(file)).getOrThrow()
+            FileBackupRepository(context, a.db, NoSettings).importJson(Uri.fromFile(file)).getOrThrow()
         } finally {
             file.delete()
         }
@@ -234,5 +312,16 @@ class AccountTest {
         assertEquals(listOf("Books"), server.categories.values.filter { it.deletedAt == null }.map { it.name })
         assertEquals(listOf("Restored item"), a.db.itemDao.getAll().map { it.item.name })
         assertEquals(Wishlist.DEFAULT_ID, a.db.wishlistDao.getAll().single().id)
+    }
+
+    /** Settings the restore doesn't read. */
+    private object NoSettings : com.sbdev.project.wishvault.domain.repository.SettingsRepository {
+        override val settings = kotlinx.coroutines.flow.flowOf(com.sbdev.project.wishvault.domain.model.AppSettings())
+        override suspend fun setThemeMode(mode: com.sbdev.project.wishvault.domain.model.ThemeMode) = Unit
+        override suspend fun setDynamicColor(enabled: Boolean) = Unit
+        override suspend fun setCurrency(code: String) = Unit
+        override suspend fun setSelectedList(id: Long) = Unit
+        override suspend fun setSortOrder(order: com.sbdev.project.wishvault.domain.model.SortOrder) = Unit
+        override suspend fun setGridLayout(enabled: Boolean) = Unit
     }
 }

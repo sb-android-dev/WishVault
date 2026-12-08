@@ -45,7 +45,10 @@ object ProductPageParser {
             if (amazon) amazonImage(doc) else null,
         ).firstOrNull { it.startsWith("http") }.orEmpty()
 
-        val price = metaPrice(doc) ?: jsonLdPrice(doc) ?: microdataPrice(doc) ?: if (amazon) amazonPrice(doc) else null
+        val availability = availability(doc, amazon)
+        // An out-of-stock page's price is the last one it sold at (or a seller's leftover): not current.
+        val price = if (availability == Availability.OUT_OF_STOCK) null
+        else metaPrice(doc) ?: jsonLdPrice(doc) ?: microdataPrice(doc) ?: if (amazon) amazonPrice(doc) else null
 
         return LinkPreview(
             title = title,
@@ -55,8 +58,77 @@ object ProductPageParser {
                 .orEmpty().trim(),
             price = price?.amount,
             currency = price?.currency,
+            availability = availability,
         )
     }
+
+    /**
+     * Whether the product can be bought now. What the shopper sees wins: the store's own stock
+     * line (Amazon's `#availability`, Flipkart's "Sold Out"), then structured data (JSON-LD offers,
+     * microdata, Open Graph `product:availability`). Null when the page doesn't say.
+     */
+    fun availability(doc: Document, amazon: Boolean = isAmazon(doc)): Availability? =
+        (if (amazon) amazonAvailability(doc) else null)
+            ?: (if (isFlipkart(doc)) flipkartAvailability(doc) else null)
+            ?: jsonLdAvailability(doc)
+            ?: microdataAvailability(doc)
+            ?: metaAvailability(doc)
+
+    private fun amazonAvailability(doc: Document): Availability? {
+        if (doc.selectFirst("#outOfStock, #outOfStockBuyBox_feature_div #outOfStock") != null) return Availability.OUT_OF_STOCK
+        val text = doc.selectFirst("#availability")?.text()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+        return when {
+            "currently unavailable" in text || "out of stock" in text || "unavailable" in text -> Availability.OUT_OF_STOCK
+            "in stock" in text || "left in stock" in text || "available" in text -> Availability.IN_STOCK
+            else -> null
+        }
+    }
+
+    /** Flipkart's class names change constantly; its stock banners are matched by their exact text. */
+    private fun flipkartAvailability(doc: Document): Availability? =
+        if (doc.getElementsMatchingOwnText(FLIPKART_SOLD_OUT.toPattern()).isNotEmpty()) Availability.OUT_OF_STOCK else null
+
+    private fun jsonLdAvailability(doc: Document): Availability? =
+        doc.select("script[type=application/ld+json]").asSequence()
+            .mapNotNull { runCatching { json.parseToJsonElement(it.data()) }.getOrNull() }
+            .flatMap { products(it) }
+            .mapNotNull { offerAvailability(it["offers"]) }
+            .firstOrNull()
+
+    /** One offer in stock makes the product available; all of them out of stock make it not. */
+    private fun offerAvailability(element: JsonElement?): Availability? = when (element) {
+        is JsonArray -> element.mapNotNull { offerAvailability(it) }.let { all ->
+            when {
+                Availability.IN_STOCK in all -> Availability.IN_STOCK
+                all.isNotEmpty() -> Availability.OUT_OF_STOCK
+                else -> null
+            }
+        }
+        is JsonObject -> schemaAvailability(text(element["availability"])) ?: offerAvailability(element["offers"])
+        else -> null
+    }
+
+    private fun microdataAvailability(doc: Document): Availability? =
+        doc.selectFirst("[itemprop=availability]")?.let { schemaAvailability(it.attr("href").ifBlank { it.attr("content") }) }
+
+    private fun metaAvailability(doc: Document): Availability? =
+        schemaAvailability(metaAny(doc, "product:availability") ?: metaAny(doc, "og:availability"))
+
+    /** A schema.org `ItemAvailability` (URL or bare name) or an Open Graph availability word. */
+    private fun schemaAvailability(value: String?): Availability? {
+        val v = value?.substringAfterLast('/')?.replace(" ", "")?.replace("_", "")?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+        return when (v) {
+            "instock", "onlineonly", "instoreonly", "limitedavailability", "preorder", "presale", "backorder",
+            "availablefororder", "available" -> Availability.IN_STOCK
+            "outofstock", "soldout", "discontinued", "oos", "unavailable", "pending" -> Availability.OUT_OF_STOCK
+            else -> null
+        }
+    }
+
+    private val FLIPKART_SOLD_OUT = Regex("""^\s*(Sold Out|Currently Unavailable|Coming Soon)\s*!?\s*$""", RegexOption.IGNORE_CASE)
+
+    private fun isFlipkart(doc: Document): Boolean =
+        runCatching { java.net.URI(doc.location()).host.orEmpty() }.getOrDefault("").let { it == "flipkart.com" || it.endsWith(".flipkart.com") }
 
     /** A price found on the page; [currency] is an ISO 4217 code when known. */
     private data class PagePrice(val amount: Double, val currency: String?)

@@ -25,7 +25,7 @@ class SyncMappersTest {
         listId = 1, priority = 2, isPurchased = false, purchasedAt = null, createdAt = createdAt, updatedAt = t + 5,
         targetDate = targetDate, targetPrice = targetPrice, imageUrl = imageUrl, initialPrice = 120.0,
         previousPrice = 110.0, currency = "INR", normalizedUrl = null, productHash = null, hasUnreadDrop = true,
-        isAlertDismissed = true, lastCheckedAt = t + 10, syncStatus = "PENDING",
+        isAlertDismissed = true, lastCheckedAt = t + 10, syncStatus = "PENDING", priceUpdatedAt = t + 4,
     )
 
     @Test
@@ -42,6 +42,7 @@ class SyncMappersTest {
         assertEquals("ACTIVE", body.status)
         assertEquals(t, body.createdAt)
         assertEquals(t + 5, body.updatedAt)
+        assertEquals(t + 4, body.priceUpdatedAt)
     }
 
     @Test

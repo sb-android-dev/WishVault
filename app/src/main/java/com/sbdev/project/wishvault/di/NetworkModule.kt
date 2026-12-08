@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.di
 
+import com.sbdev.project.wishvault.data.push.BackInStockNotifier
 import com.sbdev.project.wishvault.BuildConfig
 import com.sbdev.project.wishvault.data.push.AndroidPriceDropNotifier
 import com.sbdev.project.wishvault.data.push.BuildDeviceModel
@@ -79,4 +80,5 @@ abstract class NetworkBindingsModule {
     @Binds abstract fun bindPushTokenStore(impl: DataStorePushTokenStore): PushTokenStore
     @Binds abstract fun bindDeviceModel(impl: BuildDeviceModel): DeviceModel
     @Binds abstract fun bindPriceDropNotifier(impl: AndroidPriceDropNotifier): PriceDropNotifier
+    @Binds abstract fun bindBackInStockNotifier(impl: AndroidPriceDropNotifier): BackInStockNotifier
 }

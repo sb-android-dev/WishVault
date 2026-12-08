@@ -208,4 +208,46 @@ class ProductPageParserTest {
         val supportNotice = """<html><body>To discuss automated access to Amazon data please contact api-services-support@amazon.com.</body></html>"""
         assertNull(parse(supportNotice, "https://www.amazon.in/dp/B0DK1HNNKH"))
     }
+
+    @Test
+    fun `availability from schema dot org, microdata and open graph`() {
+        fun availability(head: String, body: String = "") =
+            parse("<html><head>$head</head><body>$body</body></html>", "https://shop.example.com/p/1")!!.availability
+
+        fun jsonLd(offers: String) = """<script type="application/ld+json">{"@type":"Product","offers":$offers}</script>"""
+
+        assertEquals(Availability.IN_STOCK, availability(jsonLd("""{"price":"10","availability":"https://schema.org/InStock"}""")))
+        assertEquals(Availability.IN_STOCK, availability(jsonLd("""{"price":"10","availability":"PreOrder"}""")))
+        assertEquals(Availability.OUT_OF_STOCK, availability(jsonLd("""{"price":"10","availability":"http://schema.org/SoldOut"}""")))
+        assertEquals(Availability.OUT_OF_STOCK, availability(jsonLd("""{"availability":"https://schema.org/Discontinued"}""")))
+        // Variants: one in stock is enough.
+        assertEquals(Availability.IN_STOCK, availability(jsonLd("""[{"availability":"OutOfStock"},{"availability":"InStock"}]""")))
+        assertEquals(Availability.OUT_OF_STOCK, availability(jsonLd("""[{"availability":"OutOfStock"},{"availability":"OutOfStock"}]""")))
+
+        assertEquals(Availability.OUT_OF_STOCK, availability("", """<link itemprop="availability" href="https://schema.org/OutOfStock">"""))
+        assertEquals(Availability.IN_STOCK, availability("""<meta property="product:availability" content="in stock">"""))
+        assertEquals(Availability.OUT_OF_STOCK, availability("""<meta property="og:availability" content="oos">"""))
+        assertNull(availability("""<meta property="og:title" content="Thing">"""))
+    }
+
+    @Test
+    fun `an out-of-stock page gives no price, even with one in its markup`() {
+        val preview = parse(
+            """<html><head><meta property="product:price:amount" content="499">
+               <meta property="product:availability" content="out of stock"></head></html>""",
+            "https://shop.example.com/p/1",
+        )!!
+        assertEquals(Availability.OUT_OF_STOCK, preview.availability)
+        assertNull(preview.price)
+    }
+
+    @Test
+    fun `a sold out label elsewhere than flipkart is not a stock signal`() {
+        val preview = parse(
+            """<html><head><meta property="product:price:amount" content="499"></head><body><div>Sold Out</div></body></html>""",
+            "https://shop.example.com/p/1",
+        )!!
+        assertNull(preview.availability)
+        assertEquals(499.0, preview.price)
+    }
 }

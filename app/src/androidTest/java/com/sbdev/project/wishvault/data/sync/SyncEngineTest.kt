@@ -1,5 +1,7 @@
 package com.sbdev.project.wishvault.data.sync
 
+import java.io.IOException
+import com.sbdev.project.wishvault.data.remote.PricePointDto
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -202,6 +204,48 @@ class SyncEngineTest {
     }
 
     @Test
+    fun aPullThatFailsMidwayResumesFromTheLastPageItApplied() = runTest {
+        synced() // signed in, nothing to pull yet
+        server.serverList("L1", "Big list", updatedAt = now - 10_000)
+        repeat(5) {
+            server.serverItem("I$it", "L1", "Item $it", 1.0 + it, updatedAt = now - 9_000 + it)
+            server.history["I$it"] = listOf(PricePointDto(2.0 + it, now - 20_000), PricePointDto(1.0 + it, now - 9_000 + it))
+        }
+        server.pageSizeOverride = 2
+        val start = db.syncDao.getState()!!.changeCursor
+        var pulls = 0
+        server.beforeChanges = { server.failWith = if (++pulls == 2) ApiError.Network(IOException("dropped")) else null }
+
+        assertTrue(engine.sync() is SyncOutcome.Failed)
+        val cursor = db.syncDao.getState()!!.changeCursor
+        assertTrue("the first page was kept", cursor > start)
+        assertNotNull(db.wishlistDao.getByUuid("L1"))
+
+        server.calls.clear()
+        synced()
+
+        assertEquals("GET changes $cursor", server.calls.first { it.startsWith("GET changes") })
+        repeat(5) {
+            val id = db.itemDao.getByUuid("I$it")!!.id!!
+            assertEquals("item $it has the server's history", listOf(2.0 + it, 1.0 + it), db.priceHistoryDao.get(id).map { p -> p.price })
+        }
+    }
+
+    @Test
+    fun pullingTheSamePageAgainChangesNothing() = runTest {
+        server.serverList("L1", "Big list", updatedAt = now - 10_000)
+        repeat(3) { server.serverItem("I$it", "L1", "Item $it", 1.0 + it, updatedAt = now - 9_000 + it) }
+        synced()
+        val before = db.itemDao.getAll().map { it.item to db.priceHistoryDao.get(it.item.id!!).size }
+
+        // As after a crash between applying a page and storing the cursor.
+        db.syncDao.setState(db.syncDao.getState()!!.copy(changeCursor = 0))
+        synced()
+
+        assertEquals(before, db.itemDao.getAll().map { it.item to db.priceHistoryDao.get(it.item.id!!).size })
+    }
+
+    @Test
     fun newerServerEditWinsOverAnOlderLocalEdit() = runTest {
         val id = addItem("Lamp")
         synced()
@@ -233,6 +277,95 @@ class SyncEngineTest {
 
         assertEquals("Lamp (phone)", db.itemDao.getEntity(id)!!.name)
         assertEquals("Lamp (phone)", server.items.getValue(uuid).name)
+    }
+
+    @Test
+    fun anOfflineRenameKeepsAPriceTheServerFoundMeanwhile() = runTest {
+        val id = addItem("Lamp", price = 1_000.0)
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        server.serverPrice(uuid, 800.0, at = now + 2_000)
+
+        now += 5_000 // renamed after the server's check, before hearing of it
+        items.upsert(items.getItem(id)!!.copy(name = "Desk lamp"))
+        synced()
+
+        val local = db.itemDao.getEntity(id)!!
+        assertEquals("Desk lamp", local.name)
+        assertEquals(800.0, local.price, 0.0)
+        assertEquals("SYNCED", local.syncStatus)
+        assertEquals("Desk lamp", server.items.getValue(uuid).name)
+        assertEquals(800.0, server.items.getValue(uuid).currentPrice!!, 0.0)
+    }
+
+    @Test
+    fun aPriceFoundHereKeepsARenameFromAnotherDevice() = runTest {
+        val id = addItem("Lamp", price = 1_000.0)
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        val serverItem = server.items.getValue(uuid)
+        server.items[uuid] = serverItem.copy(name = "Lamp (tablet)", updatedAt = now + 1_000, changeSeq = serverItem.changeSeq + 100)
+
+        items.recordPriceCheck(id, 800.0, checkedAt = now + 5_000)
+        assertEquals("the check doesn't move the user's edit time", now, db.itemDao.getEntity(id)!!.updatedAt)
+        synced()
+
+        val local = db.itemDao.getEntity(id)!!
+        assertEquals("Lamp (tablet)", local.name)
+        assertEquals(800.0, local.price, 0.0)
+        assertEquals("SYNCED", local.syncStatus)
+        assertEquals("Lamp (tablet)", server.items.getValue(uuid).name)
+        assertEquals(800.0, server.items.getValue(uuid).currentPrice!!, 0.0)
+    }
+
+    @Test
+    fun aLateOfflineEditDoesNotRollBackANewerServerPrice() = runTest {
+        val id = addItem("Lamp", price = 1_000.0)
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        server.serverPrice(uuid, 800.0, at = now + 1_000)
+
+        now += 60_000
+        items.upsert(items.getItem(id)!!.copy(note = "for the desk"))
+        synced()
+
+        assertEquals(800.0, server.items.getValue(uuid).currentPrice!!, 0.0)
+        assertEquals("for the desk", server.items.getValue(uuid).note)
+        assertEquals(800.0, db.itemDao.getEntity(id)!!.price, 0.0)
+    }
+
+    @Test
+    fun aPriceTypedHereAfterTheServersWins() = runTest {
+        val id = addItem("Lamp", price = 1_000.0)
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        server.serverPrice(uuid, 800.0, at = now + 1_000)
+
+        now += 60_000
+        items.upsert(items.getItem(id)!!.copy(price = 700.0))
+        synced()
+
+        assertEquals(700.0, server.items.getValue(uuid).currentPrice!!, 0.0)
+        assertEquals(700.0, db.itemDao.getEntity(id)!!.price, 0.0)
+        assertEquals("SYNCED", db.itemDao.getEntity(id)!!.syncStatus)
+    }
+
+    @Test
+    fun aLocalDeleteLosesToANewerEditElsewhereAndTheItemComesBack() = runTest {
+        val id = addItem("Lamp")
+        synced()
+        val uuid = db.itemDao.getEntity(id)!!.uuid
+        val serverItem = server.items.getValue(uuid)
+        server.items[uuid] = serverItem.copy(name = "Lamp (tablet)", updatedAt = now + 5_000, changeSeq = serverItem.changeSeq + 100)
+
+        now += 1_000
+        items.delete(id)
+        synced()
+
+        val back = db.itemDao.getByUuid(uuid)
+        assertNotNull(back)
+        assertEquals("Lamp (tablet)", back!!.name)
+        assertNull(server.items.getValue(uuid).deletedAt)
     }
 
     @Test

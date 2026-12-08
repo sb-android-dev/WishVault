@@ -11,6 +11,7 @@ import com.sbdev.project.wishvault.domain.model.DeletedItem
 import com.sbdev.project.wishvault.domain.model.ItemQuery
 import com.sbdev.project.wishvault.domain.model.SortOrder
 import com.sbdev.project.wishvault.domain.model.StatusFilter
+import com.sbdev.project.wishvault.domain.model.Totals
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.Wishlist
 import com.sbdev.project.wishvault.domain.pricecheck.LastPriceCheck
@@ -49,11 +50,11 @@ data class HomeUiState(
     val items: List<WishItem> = emptyList(),
     /** True when the list has items at all (vs. filters hiding everything). */
     val listHasItems: Boolean = false,
-    val pendingTotal: Double = 0.0,
+    val pendingTotal: Totals = Totals.Zero,
     val pendingCount: Int = 0,
-    val purchasedTotal: Double = 0.0,
+    val purchasedTotal: Totals = Totals.Zero,
     val purchasedCount: Int = 0,
-    val shownTotal: Double = 0.0,
+    val shownTotal: Totals = Totals.Zero,
     /** Unread, undismissed price drops in this list, biggest drop first. */
     val priceDrops: List<WishItem> = emptyList(),
     /** Stores that items in this list link to, most items first (for the store filter). */
@@ -144,11 +145,11 @@ class HomeViewModel @Inject constructor(
             query = query,
             items = shown,
             listHasItems = items.isNotEmpty(),
-            pendingTotal = pending.sumOf { it.price },
+            pendingTotal = Totals.of(pending),
             pendingCount = pending.size,
-            purchasedTotal = purchased.sumOf { it.price },
+            purchasedTotal = Totals.of(purchased),
             purchasedCount = purchased.size,
-            shownTotal = shown.sumOf { it.price },
+            shownTotal = Totals.of(shown),
             priceDrops = items.filter { it.hasActiveDropAlert }
                 .sortedWith(compareByDescending<WishItem> { it.priceDropPercent }.thenByDescending { it.priceDrop }),
             stores = stores,
@@ -248,12 +249,12 @@ class HomeViewModel @Inject constructor(
             appendLine()
             if (pending.isEmpty()) appendLine("(nothing here yet)")
             pending.forEach { item ->
-                appendLine("• ${item.name} — ${Money.format(item.price, currency)}")
+                appendLine("• ${item.name} — ${Money.format(item.price, item.currency ?: currency)}")
                 if (item.link.isNotBlank()) appendLine("  ${item.link}")
             }
             if (pending.isNotEmpty()) {
                 appendLine()
-                append("Total: ${Money.format(pending.sumOf { it.price }, currency)}")
+                append("Total: ${Money.formatAll(Totals.of(pending).inCurrencies(currency))}")
             }
         }.trimEnd()
     }

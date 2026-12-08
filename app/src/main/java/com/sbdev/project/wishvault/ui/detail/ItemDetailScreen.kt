@@ -1,5 +1,8 @@
 package com.sbdev.project.wishvault.ui.detail
 
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.RemoveShoppingCart
+import com.sbdev.project.wishvault.domain.model.StockStatus
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -171,7 +174,7 @@ fun ItemDetailScreen(
                         IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, stringResource(R.string.action_edit)) }
                         IconButton(onClick = {
                             val text = buildString {
-                                append(item.name).append(" — ").append(Money.format(item.price, currency))
+                                append(item.name).append(" — ").append(Money.format(item.price, item.currency ?: currency))
                                 if (item.link.isNotBlank()) append("\n").append(item.link)
                             }
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -255,6 +258,7 @@ fun ItemDetailScreen(
                 )
             }
             Header(item, state.listName)
+            if (!item.isPurchased && item.stockStatus == StockStatus.GONE) LinkBrokenCard(onEdit)
             TrackingCard(item, onUpdatePrice = { showPriceDialog = true }, onEditTarget = { showTargetDialog = true })
             if (item.link.isNotBlank()) LinkCard(item)
             if (item.note.isNotBlank()) {
@@ -262,7 +266,7 @@ fun ItemDetailScreen(
                     Text(item.note, style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            PriceHistorySection(state.history, item.targetPrice)
+            PriceHistorySection(state.history, item.targetPrice, item.currency)
             Text(
                 stringResource(R.string.added_on, Dates.formatDate(item.createdAt)),
                 style = MaterialTheme.typography.bodySmall,
@@ -307,6 +311,7 @@ fun ItemDetailScreen(
             title = stringResource(R.string.action_update_price),
             message = stringResource(R.string.update_price_message),
             initial = item.price,
+            currency = item.currency,
             onConfirm = { showPriceDialog = false; onUpdatePrice(it) },
             onDismiss = { showPriceDialog = false },
         )
@@ -317,6 +322,7 @@ fun ItemDetailScreen(
             title = stringResource(R.string.field_target_price),
             message = stringResource(R.string.target_price_dialog_message),
             initial = item.targetPrice,
+            currency = item.currency,
             onConfirm = { showTargetDialog = false; onSetTargetPrice(it) },
             onDismiss = { showTargetDialog = false },
             onRemove = if (item.targetPrice != null) ({ showTargetDialog = false; onSetTargetPrice(null) }) else null,
@@ -331,14 +337,14 @@ private fun Header(item: WishItem, listName: String?) {
         val previous = item.previousPrice.takeIf { !item.isPurchased && item.priceDrop != null }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                money(item.price),
+                money(item),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
             )
             if (previous != null) {
                 Text(
-                    money(previous),
+                    money(item, previous),
                     style = MaterialTheme.typography.titleMedium,
                     textDecoration = TextDecoration.LineThrough,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -370,6 +376,11 @@ private fun Header(item: WishItem, listName: String?) {
                 leadingIcon = { Icon(Icons.Outlined.Flag, null, Modifier.size(18.dp), tint = priorityColor(item.priority)) },
             )
             if (listName != null) AssistChip(onClick = {}, label = { Text(listName) })
+            if (!item.isPurchased && item.stockStatus == StockStatus.OUT_OF_STOCK) AssistChip(
+                onClick = {},
+                label = { Text(stringResource(R.string.badge_out_of_stock)) },
+                leadingIcon = { Icon(Icons.Outlined.RemoveShoppingCart, null, Modifier.size(18.dp)) },
+            )
         }
         if (item.isPurchased && item.purchasedAt != null) {
             Text(
@@ -377,6 +388,29 @@ private fun Header(item: WishItem, listName: String?) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
+        }
+    }
+}
+
+/** The item's page is gone (confirmed by two checks); it isn't checked until the link changes. */
+@Composable
+private fun LinkBrokenCard(onEdit: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.LinkOff, null)
+                Text(stringResource(R.string.link_broken_title), style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.link_broken_text), style = MaterialTheme.typography.bodyMedium)
+            FilledTonalButton(onClick = onEdit) {
+                Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp))
+                Text(stringResource(R.string.link_broken_action), Modifier.padding(start = 8.dp))
+            }
         }
     }
 }
@@ -391,7 +425,7 @@ private fun TrackingCard(item: WishItem, onUpdatePrice: () -> Unit, onEditTarget
                 Icon(Icons.Outlined.Sell, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.current_price_value, money(item.price)), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.current_price_value, money(item)), style = MaterialTheme.typography.bodyLarge)
                     val checked = item.lastCheckedAt
                     Text(
                         if (checked != null) stringResource(R.string.price_checked_at, Dates.formatDateTime(checked))
@@ -428,11 +462,11 @@ private fun TrackingCard(item: WishItem, onUpdatePrice: () -> Unit, onEditTarget
                             )
                         }
                     } else {
-                        Text(stringResource(R.string.target_price_value, money(target)), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.target_price_value, money(item, target)), style = MaterialTheme.typography.bodyLarge)
                         val diff = item.price - target
                         Text(
-                            if (diff <= 0) stringResource(R.string.target_reached, money(abs(diff)))
-                            else stringResource(R.string.target_to_go, money(diff)),
+                            if (diff <= 0) stringResource(R.string.target_reached, money(item, abs(diff)))
+                            else stringResource(R.string.target_to_go, money(item, diff)),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (diff <= 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -500,12 +534,12 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun PriceHistorySection(history: List<PricePoint>, targetPrice: Double?) {
+private fun PriceHistorySection(history: List<PricePoint>, targetPrice: Double?, currency: String?) {
     if (history.isEmpty()) return
     Section(stringResource(R.string.section_price_history)) {
         if (history.size > 1) {
             val description = stringResource(
-                R.string.chart_description, history.size, money(history.minOf { it.price }), money(history.maxOf { it.price }),
+                R.string.chart_description, history.size, money(history.minOf { it.price }, currency), money(history.maxOf { it.price }, currency),
             )
             PriceHistoryChart(history, targetPrice, description, Modifier.padding(vertical = 8.dp))
         }
@@ -522,13 +556,13 @@ private fun PriceHistorySection(history: List<PricePoint>, targetPrice: Double?)
                 if (previous != null && previous.price != point.price) {
                     val down = point.price < previous.price
                     Text(
-                        (if (down) "▼ " else "▲ ") + money(abs(point.price - previous.price)),
+                        (if (down) "▼ " else "▲ ") + money(abs(point.price - previous.price), currency),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (down) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(end = 12.dp),
                     )
                 }
-                Text(money(point.price), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(money(point.price, currency), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -543,6 +577,7 @@ private fun PriceInputDialog(
     title: String,
     message: String,
     initial: Double?,
+    currency: String?,
     onConfirm: (Double) -> Unit,
     onDismiss: () -> Unit,
     onRemove: (() -> Unit)? = null,
@@ -563,7 +598,7 @@ private fun PriceInputDialog(
                 OutlinedTextField(
                     value = field,
                     onValueChange = { v -> field = v.copy(text = v.text.filter { it.isDigit() || it == '.' || it == ',' }.take(15)) },
-                    prefix = { Text(Money.symbol(LocalCurrency.current)) },
+                    prefix = { Text(Money.symbol(currency ?: LocalCurrency.current)) },
                     isError = field.text.isNotEmpty() && parsed == null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),

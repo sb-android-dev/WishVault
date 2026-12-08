@@ -146,12 +146,12 @@ private fun PriceDropCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.size(4.dp))
-                    val wasText = stringResource(R.string.drop_alert_was, money(previous))
+                    val wasText = stringResource(R.string.drop_alert_was, money(item, previous))
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(money(item.price), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(money(item), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            money(previous),
+                            money(item, previous),
                             style = MaterialTheme.typography.bodyMedium,
                             textDecoration = TextDecoration.LineThrough,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
@@ -159,7 +159,7 @@ private fun PriceDropCard(
                         )
                     }
                     Text(
-                        stringResource(R.string.drop_alert_savings, money(saving)),
+                        stringResource(R.string.drop_alert_savings, money(item, saving)),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
