@@ -56,6 +56,8 @@ class BackInStockHandler @Inject constructor(
             val id = item.id ?: return@withTransaction PriceDropOutcome.UNKNOWN_ITEM
             if (item.isPurchased) return@withTransaction PriceDropOutcome.PURCHASED
             if (item.stockStatus == StockStatus.IN_STOCK.name) return@withTransaction PriceDropOutcome.STALE
+            // Delivered late: this phone read the page again since, and what it saw stands.
+            if ((item.lastCheckedAt ?: 0) > message.checkedAt) return@withTransaction PriceDropOutcome.STALE
             db.itemDao.setStock(id, StockStatus.IN_STOCK.name, goneSince = null)
             alert = BackInStockAlert(
                 itemId = id,

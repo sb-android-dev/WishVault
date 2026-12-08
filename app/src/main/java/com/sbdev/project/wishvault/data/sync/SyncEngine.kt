@@ -62,7 +62,7 @@ class SyncEngine @Inject constructor(
 ) {
     private val mutex = Mutex()
 
-    /** uuids of items downloaded for the first time in the current sync (they get their history). */
+    /** uuids of items downloaded for the first time in the current page (they get their history). */
     private val newItems = mutableSetOf<String>()
 
     /** Clears local data, waiting for a sync in progress to finish first. */
@@ -100,10 +100,12 @@ class SyncEngine @Inject constructor(
                 db.syncDao.setState(SyncStateEntity(changeCursor = page.nextCursor, accountUid = uid))
             }
             downloaded += page.lists.size + page.categories.size + page.items.size
+            // Per page, not at the end: a pull that fails on a later page doesn't come back for
+            // the items this one brought (the stored cursor is past them).
+            downloadHistoryOfNewItems()
             cursor = page.nextCursor
             if (!page.hasMore) break
         }
-        downloadHistoryOfNewItems()
         SyncOutcome.Synced(push.uploaded, downloaded, push.rejected)
     }
 

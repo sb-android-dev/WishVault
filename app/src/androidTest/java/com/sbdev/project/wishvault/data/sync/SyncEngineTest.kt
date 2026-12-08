@@ -1,5 +1,7 @@
 package com.sbdev.project.wishvault.data.sync
 
+import java.io.IOException
+import com.sbdev.project.wishvault.data.remote.PricePointDto
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -199,6 +201,48 @@ class SyncEngineTest {
         server.calls.clear()
         synced()
         assertEquals(listOf("GET changes $cursor"), server.calls.filter { it.startsWith("GET") })
+    }
+
+    @Test
+    fun aPullThatFailsMidwayResumesFromTheLastPageItApplied() = runTest {
+        synced() // signed in, nothing to pull yet
+        server.serverList("L1", "Big list", updatedAt = now - 10_000)
+        repeat(5) {
+            server.serverItem("I$it", "L1", "Item $it", 1.0 + it, updatedAt = now - 9_000 + it)
+            server.history["I$it"] = listOf(PricePointDto(2.0 + it, now - 20_000), PricePointDto(1.0 + it, now - 9_000 + it))
+        }
+        server.pageSizeOverride = 2
+        val start = db.syncDao.getState()!!.changeCursor
+        var pulls = 0
+        server.beforeChanges = { server.failWith = if (++pulls == 2) ApiError.Network(IOException("dropped")) else null }
+
+        assertTrue(engine.sync() is SyncOutcome.Failed)
+        val cursor = db.syncDao.getState()!!.changeCursor
+        assertTrue("the first page was kept", cursor > start)
+        assertNotNull(db.wishlistDao.getByUuid("L1"))
+
+        server.calls.clear()
+        synced()
+
+        assertEquals("GET changes $cursor", server.calls.first { it.startsWith("GET changes") })
+        repeat(5) {
+            val id = db.itemDao.getByUuid("I$it")!!.id!!
+            assertEquals("item $it has the server's history", listOf(2.0 + it, 1.0 + it), db.priceHistoryDao.get(id).map { p -> p.price })
+        }
+    }
+
+    @Test
+    fun pullingTheSamePageAgainChangesNothing() = runTest {
+        server.serverList("L1", "Big list", updatedAt = now - 10_000)
+        repeat(3) { server.serverItem("I$it", "L1", "Item $it", 1.0 + it, updatedAt = now - 9_000 + it) }
+        synced()
+        val before = db.itemDao.getAll().map { it.item to db.priceHistoryDao.get(it.item.id!!).size }
+
+        // As after a crash between applying a page and storing the cursor.
+        db.syncDao.setState(db.syncDao.getState()!!.copy(changeCursor = 0))
+        synced()
+
+        assertEquals(before, db.itemDao.getAll().map { it.item to db.priceHistoryDao.get(it.item.id!!).size })
     }
 
     @Test

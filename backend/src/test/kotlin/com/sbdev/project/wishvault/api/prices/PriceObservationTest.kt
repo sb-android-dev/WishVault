@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.api.prices
 
+import kotlinx.coroutines.Dispatchers
 import com.sbdev.project.wishvault.api.db.FcmTokens
 import com.sbdev.project.wishvault.api.db.PriceHistory
 import com.sbdev.project.wishvault.api.db.ProductPrices
@@ -267,6 +268,32 @@ class PriceObservationTest {
         assertEquals(setOf(bobSame, bobOther, bobUnhashed), runBlocking { service.dueItems(bob) }.toSet())
     }
 
+    @Test
+    fun `two phones reporting the same product at once apply it once`() {
+        repeat(5) { round ->
+            sent.clear()
+            val hash = "product-$round"
+            val alice = user("alice-phone-$round")
+            val bob = user("bob-phone-$round")
+            val aliceItem = item(alice, price = "3199.00", hash = hash)
+            val bobItem = item(bob, price = "3199.00", hash = hash)
+
+            runBlocking {
+                listOf(alice to aliceItem, bob to bobItem)
+                    .map { (uid, id) -> async(Dispatchers.IO) { service.report(uid, listOf(observed(id, 2899.0))) } }
+                    .awaitAll()
+            }
+
+            for (id in listOf(aliceItem, bobItem)) {
+                assertEquals(BigDecimal("2899.00"), price(id))
+                assertEquals(BigDecimal("3199.00"), row(id)[WishlistItems.previousPrice])
+                assertEquals(listOf(BigDecimal("2899.00")), historyOf(id), "one point, not one per report")
+            }
+            assertEquals(listOf(alice, bob).sorted(), sent.map { it.data.getValue("uid") }.sorted(), "one drop push per user")
+            assertEquals(BigDecimal("2899.00"), productPrice(hash)!![ProductPrices.price])
+        }
+    }
+
     // Out of stock and dead links
 
     private fun shown(itemId: Uuid, status: ObservationStatus, at: OffsetDateTime = now) =
@@ -292,8 +319,11 @@ class PriceObservationTest {
         assertEquals("IN_STOCK", stock(bobItem))
         val pushes = sent.filter { it.data["type"] == "back_in_stock" }
         assertEquals(setOf(listOf("alice-phone"), listOf("bob-phone", "bob-tablet")), pushes.map { it.tokens }.toSet())
-        assertEquals(bobItem.toString(), pushes.single { it.data["uid"] == bob }.data["itemId"])
-        assertEquals(now.toInstant().toEpochMilli().toString(), pushes.first().data["checkedAt"])
+        // Exactly what the app's BackInStockMessage parses.
+        assertEquals(
+            mapOf("type" to "back_in_stock", "uid" to bob, "itemId" to bobItem.toString(), "checkedAt" to now.toInstant().toEpochMilli().toString()),
+            pushes.single { it.data["uid"] == bob }.data,
+        )
 
         sent.clear()
         clock = clock.plusSeconds(24 * 3600)

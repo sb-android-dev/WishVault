@@ -37,6 +37,9 @@ class FakeSyncServer : SyncRemote {
     /** Called before each PUT is applied (to simulate an edit during the upload). */
     var beforePut: suspend (id: String) -> Unit = {}
 
+    /** Called before each [changes] call with its cursor (e.g. to fail one page). */
+    var beforeChanges: (since: Long) -> Unit = {}
+
     /** Overrides the client's page size for [changes] (to test paging). */
     var pageSizeOverride: Int? = null
 
@@ -168,7 +171,12 @@ class FakeSyncServer : SyncRemote {
         ApiResult.Success(Unit)
     }
 
-    override suspend fun changes(since: Long, limit: Int?): ApiResult<ChangesResponse> = call("GET changes $since") {
+    override suspend fun changes(since: Long, limit: Int?): ApiResult<ChangesResponse> {
+        beforeChanges(since)
+        return changesPage(since, limit)
+    }
+
+    private fun changesPage(since: Long, limit: Int?): ApiResult<ChangesResponse> = call("GET changes $since") {
         val max = pageSizeOverride ?: limit ?: 500
         val all = (lists.values.map { it.changeSeq to it } + categories.values.map { it.changeSeq to it } + items.values.map { it.changeSeq to it })
             .filter { it.first > since }
