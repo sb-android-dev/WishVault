@@ -20,4 +20,13 @@ class PriceCheckRulesTest {
         assertEquals(true, PriceCheckRules.accepts(PagePrice(10.0, "inr"), "INR"))
         assertEquals(false, PriceCheckRules.accepts(PagePrice(10.0, "USD"), "INR"))
     }
+
+    @Test
+    fun `a price under a tenth of the current one is a misread`() {
+        assertEquals(true, PriceCheckRules.isPlausible(1000.0, 100.0))
+        assertEquals(false, PriceCheckRules.isPlausible(1000.0, 99.0))
+        assertEquals(true, PriceCheckRules.isPlausible(1000.0, 5000.0))
+        assertEquals(true, PriceCheckRules.isPlausible(null, 1.0))
+        assertEquals(true, PriceCheckRules.isPlausible(0.0, 1.0))
+    }
 }

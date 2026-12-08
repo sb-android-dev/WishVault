@@ -71,4 +71,35 @@ class LinkPreviewFetcherTest {
         server.shutdown()
         assertNull(fetcher.fetch(url))
     }
+
+    @Test
+    fun `404 and 410 are a dead link, refusals are blocked, other errors failed`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertEquals(PageFetch.Gone, fetcher.fetchPage(server.url("/p/1").toString()))
+        server.enqueue(MockResponse().setResponseCode(410))
+        assertEquals(PageFetch.Gone, fetcher.fetchPage(server.url("/p/1").toString()))
+        server.enqueue(MockResponse().setResponseCode(429))
+        assertEquals(PageFetch.Blocked, fetcher.fetchPage(server.url("/p/1").toString()))
+        server.enqueue(MockResponse().setResponseCode(500))
+        assertEquals(PageFetch.Failed, fetcher.fetchPage(server.url("/p/1").toString()))
+        server.enqueue(html("""<html><body><form action="/errors/validateCaptcha"></form></body></html>"""))
+        assertEquals(PageFetch.Blocked, fetcher.fetchPage(server.url("/p/1").toString()))
+        assertEquals(PageFetch.Failed, fetcher.fetchPage("not a url"))
+    }
+
+    @Test
+    fun `a product link redirected to the home or search page is a dead link`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/"))
+        server.enqueue(html("<html><head><title>Shop</title></head></html>"))
+        assertEquals(PageFetch.Gone, fetcher.fetchPage(server.url("/dp/B0OLD").toString()))
+
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/search?q=lamp"))
+        server.enqueue(html("<html><head><title>Results</title></head></html>"))
+        assertEquals(PageFetch.Gone, fetcher.fetchPage(server.url("/p/lamp").toString()))
+
+        // A redirect to another product page is fine.
+        server.enqueue(MockResponse().setResponseCode(301).setHeader("Location", "/p/lamp-v2"))
+        server.enqueue(html("<html><head><title>Lamp v2</title></head></html>"))
+        assertEquals("Lamp v2", (fetcher.fetchPage(server.url("/p/lamp").toString()) as PageFetch.Page).preview.title)
+    }
 }

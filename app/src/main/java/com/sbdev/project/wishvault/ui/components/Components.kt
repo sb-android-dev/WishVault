@@ -60,12 +60,26 @@ import com.sbdev.project.wishvault.R
 import com.sbdev.project.wishvault.core.Money
 import com.sbdev.project.wishvault.domain.model.Category
 import com.sbdev.project.wishvault.domain.model.Priority
+import com.sbdev.project.wishvault.domain.model.Totals
+import com.sbdev.project.wishvault.domain.model.WishItem
 
 /** The user's chosen currency code, provided at the root. */
 val LocalCurrency = compositionLocalOf { "INR" }
 
 @Composable
 fun money(amount: Double): String = Money.format(amount, LocalCurrency.current)
+
+/** [amount] in [currency] (an item's own; null: the app's). */
+@Composable
+fun money(amount: Double, currency: String?): String = Money.format(amount, currency ?: LocalCurrency.current)
+
+/** [item]'s price-like [amount], in the item's currency. */
+@Composable
+fun money(item: WishItem, amount: Double = item.price): String = money(amount, item.currency)
+
+/** Totals per currency, e.g. "₹12,500 + $40". */
+@Composable
+fun money(totals: Totals): String = Money.formatAll(totals.inCurrencies(LocalCurrency.current))
 
 object CategoryIcons {
     val all: Map<String, ImageVector> = linkedMapOf(

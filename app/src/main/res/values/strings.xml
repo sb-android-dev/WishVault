@@ -45,6 +45,11 @@
     <string name="empty_purchased_message">Swipe an item to the right to mark it as purchased.</string>
     <string name="badge_purchased">Purchased</string>
     <string name="badge_target_price">Target price</string>
+    <string name="badge_out_of_stock">Out of stock</string>
+    <string name="badge_link_broken">Link broken</string>
+    <string name="link_broken_title">Link broken</string>
+    <string name="link_broken_text">This product page no longer exists, so its price isn\'t checked. Edit the link to start checking again.</string>
+    <string name="link_broken_action">Edit the link</string>
     <string name="due_overdue">Overdue</string>
     <string name="due_today">Today</string>
     <string name="due_tomorrow">Tomorrow</string>
@@ -74,6 +79,7 @@
     <string name="title_edit_item">Edit item</string>
     <string name="field_name">Name</string>
     <string name="field_price">Price</string>
+    <string name="field_currency">Currency</string>
     <string name="field_category">Category</string>
     <string name="field_priority">Priority</string>
     <string name="field_link">Product link</string>
@@ -238,6 +244,9 @@
     <string name="channel_price_drops_desc">When an item on your wishlist gets cheaper</string>
     <string name="notification_price_drop_title">Price drop: %1$s</string>
     <string name="notification_price_drop_text">%1$s → %2$s · %3$d%% off</string>
+    <string name="notification_back_in_stock_title">Back in stock: %1$s</string>
+    <string name="notification_back_in_stock_price">Available again at %1$s</string>
+    <string name="notification_back_in_stock_text">Available to buy again</string>
     <string name="reminder_today">Your target date is today</string>
     <string name="reminder_tomorrow">Your target date is tomorrow</string>
     <string name="reminder_on">Target date: %1$s</string>

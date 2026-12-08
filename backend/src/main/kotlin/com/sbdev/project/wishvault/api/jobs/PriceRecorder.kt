@@ -36,8 +36,9 @@ data class PriceDrop(
  * (product-parsing's [PriceCheckRules]).
  *
  * A change updates `current_price` / `previous_price`, appends `price_history`, and counts as a
- * synced change (new `change_seq`, `updated_at` moved to the check time), so devices pick up the
- * new price. Takes the per-user lock first, like every synced write (see SyncRepository).
+ * synced change (new `change_seq`, `price_updated_at` moved to the check time), so devices pick up
+ * the new price. `updated_at` is left alone: it is the user's fields' edit time, so an offline
+ * edit made before the check still wins those fields. Takes the per-user lock first, like every synced write (see SyncRepository).
  */
 class PriceRecorder(private val db: Database) {
 
@@ -63,19 +64,19 @@ class PriceRecorder(private val db: Database) {
         }
         val observed = money(found.price)
         val current = row[WishlistItems.currentPrice]
-        val updatedAt = maxOf(row[WishlistItems.updatedAt], checkedAt)
+        val priceUpdatedAt = maxOf(row[WishlistItems.priceUpdatedAt], checkedAt)
 
         if (current == null) {
             // A wish saved without a price: the page gives it one. Nothing dropped.
             WishlistItems.update({ WishlistItems.id eq itemId }) {
                 it[currentPrice] = observed
                 it[initialPrice] = row[WishlistItems.initialPrice] ?: observed
-                it[WishlistItems.updatedAt] = updatedAt
+                it[WishlistItems.priceUpdatedAt] = priceUpdatedAt
             }
             history(itemId, observed, checkedAt)
             return@query null
         }
-        if (observed < current.multiply(MIN_PLAUSIBLE_RATIO)) {
+        if (!PriceCheckRules.isPlausible(current.toDouble(), observed.toDouble())) {
             // More likely a misread (an EMI amount, an accessory's price) than a 90% sale.
             log.warn("Item {}: page price {} is implausibly far below {}; ignored", itemId, observed, current)
             return@query null
@@ -87,7 +88,7 @@ class PriceRecorder(private val db: Database) {
                 WishlistItems.update({ WishlistItems.id eq itemId }) {
                     it[currentPrice] = observed
                     it[previousPrice] = current
-                    it[WishlistItems.updatedAt] = updatedAt
+                    it[WishlistItems.priceUpdatedAt] = priceUpdatedAt
                 }
                 history(itemId, observed, checkedAt)
                 if (observed < current) {
@@ -109,9 +110,6 @@ class PriceRecorder(private val db: Database) {
 
     private companion object {
         val log = LoggerFactory.getLogger(PriceRecorder::class.java)
-
-        /** Prices below this fraction of the current one are treated as misreads. */
-        val MIN_PLAUSIBLE_RATIO = BigDecimal("0.10")
 
         fun money(price: Double): BigDecimal = BigDecimal.valueOf(price).setScale(2, RoundingMode.HALF_UP)
     }

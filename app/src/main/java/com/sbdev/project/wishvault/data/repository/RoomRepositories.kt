@@ -1,5 +1,8 @@
 package com.sbdev.project.wishvault.data.repository
 
+import com.sbdev.project.wishvault.domain.model.StockStatus
+import com.sbdev.project.wishvault.domain.pricecheck.StockRules
+import com.sbdev.project.wishvault.domain.pricecheck.StockSeen
 import com.sbdev.project.wishvault.product.price.PriceChange
 import com.sbdev.project.wishvault.product.price.PriceCheckRules
 import com.sbdev.project.wishvault.product.url.ProductUrlNormalizer
@@ -21,10 +24,12 @@ import com.sbdev.project.wishvault.domain.url.LinkResolutionScheduler
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.Wishlist
 import com.sbdev.project.wishvault.domain.model.WishlistSummary
+import com.sbdev.project.wishvault.domain.model.Totals
 import com.sbdev.project.wishvault.domain.repository.CategoryRepository
 import com.sbdev.project.wishvault.domain.repository.WishItemRepository
 import com.sbdev.project.wishvault.domain.repository.WishlistRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -62,6 +67,7 @@ class RoomWishItemRepository @Inject constructor(
                     id = 0,
                     createdAt = now,
                     updatedAt = now,
+                    priceUpdatedAt = now,
                     initialPrice = item.price,
                     previousPrice = null,
                     normalizedUrl = identity.normalizedUrl,
@@ -82,6 +88,8 @@ class RoomWishItemRepository @Inject constructor(
                     updatedAt = now,
                     initialPrice = existing.initialPrice,
                     previousPrice = if (existing.price != item.price) existing.price else existing.previousPrice,
+                    // A price the user typed wins over the checks' until then; otherwise keep theirs.
+                    priceUpdatedAt = if (existing.price != item.price) now else existing.priceUpdatedAt,
                     currency = item.currency ?: existing.currency,
                     normalizedUrl = identity.normalizedUrl,
                     productHash = identity.productHash,
@@ -89,6 +97,9 @@ class RoomWishItemRepository @Inject constructor(
                     hasUnreadDrop = existing.hasUnreadDrop,
                     isAlertDismissed = existing.isAlertDismissed,
                     lastCheckedAt = existing.lastCheckedAt,
+                    // Stock belongs to the product the link points at: a new link starts unknown.
+                    stockStatus = if (existing.link != item.link) null else StockStatus.fromName(existing.stockStatus),
+                    goneSince = if (existing.link != item.link) null else existing.goneSince,
                     syncStatus = SyncStatus.PENDING,
                 )
                 itemDao.update(updated.toEntity(existing.uuid))
@@ -151,7 +162,9 @@ class RoomWishItemRepository @Inject constructor(
                             price = newPrice!!,
                             previousPrice = entity.price,
                             lastCheckedAt = checkedAt,
-                            updatedAt = checkedAt,
+                            // Only the price fields' time: the user's fields keep their own, so an
+                            // edit on another device made before this check still wins them.
+                            priceUpdatedAt = maxOf(entity.priceUpdatedAt, checkedAt),
                             // A new drop is unread and shows again even if an earlier one was dismissed;
                             // a rise makes any unread drop alert stale.
                             hasUnreadDrop = dropped,
@@ -164,6 +177,12 @@ class RoomWishItemRepository @Inject constructor(
             }
             change
         }
+
+    override suspend fun recordStock(id: Long, seen: StockSeen, checkedAt: Long) = db.withTransaction {
+        val entity = itemDao.getEntity(id) ?: return@withTransaction
+        val (status, goneSince) = StockRules.next(StockStatus.fromName(entity.stockStatus), entity.goneSince, seen, checkedAt)
+        if (status?.name != entity.stockStatus || goneSince != entity.goneSince) itemDao.setStock(id, status?.name, goneSince)
+    }
 
     override suspend fun findByProductHash(productHash: String): List<WishItem> =
         itemDao.getByProductHash(productHash).map { it.toDomain() }
@@ -238,7 +257,11 @@ class RoomWishlistRepository @Inject constructor(
 ) : WishlistRepository {
 
     override fun observeLists(): Flow<List<WishlistSummary>> =
-        db.wishlistDao.observeSummaries().map { rows -> rows.map { it.toDomain() } }
+        combine(db.wishlistDao.observeSummaries(), db.wishlistDao.observePendingTotals()) { rows, totals ->
+            val byList = totals.groupBy { it.listId }
+                .mapValues { (_, list) -> Totals(list.associate { it.currency to it.total }) }
+            rows.map { it.toDomain(byList[it.list.id] ?: Totals.Zero) }
+        }
 
     override fun observeList(id: Long): Flow<Wishlist?> = db.wishlistDao.observe(id).map { it?.toDomain() }
 

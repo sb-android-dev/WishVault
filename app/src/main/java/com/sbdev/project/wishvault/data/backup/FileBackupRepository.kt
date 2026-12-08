@@ -8,15 +8,18 @@ import com.sbdev.project.wishvault.data.local.PendingDeletionEntity
 import com.sbdev.project.wishvault.data.local.PriceHistoryEntity
 import com.sbdev.project.wishvault.data.local.SyncEntityType
 import com.sbdev.project.wishvault.data.local.WishItemEntity
+import com.sbdev.project.wishvault.data.local.WishItemWithCategory
 import com.sbdev.project.wishvault.data.local.WishlistDatabase
 import com.sbdev.project.wishvault.data.local.WishlistEntity
 import com.sbdev.project.wishvault.data.local.insertDefaultWishlist
 import com.sbdev.project.wishvault.data.local.newSyncId
 import com.sbdev.project.wishvault.domain.model.SyncStatus
 import com.sbdev.project.wishvault.domain.repository.BackupRepository
+import com.sbdev.project.wishvault.domain.repository.SettingsRepository
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -82,6 +85,7 @@ data class BackupItem(
 class FileBackupRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val db: WishlistDatabase,
+    private val settings: SettingsRepository,
 ) : BackupRepository {
 
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
@@ -106,28 +110,9 @@ class FileBackupRepository @Inject constructor(
 
     override suspend fun exportCsv(target: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val lists = db.wishlistDao.getAll().associateBy { it.id }
+            val lists = db.wishlistDao.getAll().associate { it.id to it.name }
             val items = db.itemDao.getAll()
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            fun date(millis: Long?) = millis?.let { dateFormat.format(Date(it)) } ?: ""
-
-            val csv = buildString {
-                appendLine(
-                    listOf("List", "Name", "Price", "Category", "Priority", "Purchased", "Purchased on",
-                        "Target price", "Target date", "Added on", "Link", "Note").joinToString(",")
-                )
-                items.forEach { row ->
-                    val i = row.item
-                    appendLine(
-                        listOf(
-                            lists[i.listId]?.name.orEmpty(), i.name, i.price.toString(), row.category?.name.orEmpty(),
-                            listOf("Low", "Medium", "High").getOrElse(i.priority) { "Medium" },
-                            if (i.isPurchased) "Yes" else "No", date(i.purchasedAt),
-                            i.targetPrice?.toString().orEmpty(), date(i.targetDate), date(i.createdAt), i.link, i.note,
-                        ).joinToString(",") { csvEscape(it) }
-                    )
-                }
-            }
+            val csv = itemsCsv(lists, items, settings.settings.first().currencyCode)
             write(target, csv)
             items.size
         }
@@ -215,6 +200,7 @@ class FileBackupRepository @Inject constructor(
                         normalizedUrl = identity.normalizedUrl, productHash = identity.productHash,
                         hasUnreadDrop = i.hasUnreadDrop, isAlertDismissed = i.isAlertDismissed,
                         lastCheckedAt = i.lastCheckedAt, syncStatus = SyncStatus.PENDING.name,
+                        priceUpdatedAt = i.updatedAt,
                     )
                 }
             )
@@ -232,6 +218,27 @@ class FileBackupRepository @Inject constructor(
     }
 
     companion object {
+        /** The CSV export: one row per item, prices with their currency ([appCurrency] when the item has none). */
+        fun itemsCsv(lists: Map<Long, String>, items: List<WishItemWithCategory>, appCurrency: String): String = buildString {
+            val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            fun date(millis: Long?) = millis?.let { dateFormat.format(Date(it)) } ?: ""
+            appendLine(
+                listOf("List", "Name", "Price", "Currency", "Category", "Priority", "Purchased", "Purchased on",
+                    "Target price", "Target date", "Added on", "Link", "Note").joinToString(",")
+            )
+            items.forEach { row ->
+                val i = row.item
+                appendLine(
+                    listOf(
+                        lists[i.listId].orEmpty(), i.name, i.price.toString(), i.currency ?: appCurrency, row.category?.name.orEmpty(),
+                        listOf("Low", "Medium", "High").getOrElse(i.priority) { "Medium" },
+                        if (i.isPurchased) "Yes" else "No", date(i.purchasedAt),
+                        i.targetPrice?.toString().orEmpty(), date(i.targetDate), date(i.createdAt), i.link, i.note,
+                    ).joinToString(",") { csvEscape(it) }
+                )
+            }
+        }
+
         fun csvEscape(value: String): String =
             if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"${value.replace("\"", "\"\"")}\""
             else value

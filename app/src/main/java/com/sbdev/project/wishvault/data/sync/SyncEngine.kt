@@ -62,7 +62,7 @@ class SyncEngine @Inject constructor(
 ) {
     private val mutex = Mutex()
 
-    /** uuids of items downloaded for the first time in the current sync (they get their history). */
+    /** uuids of items downloaded for the first time in the current page (they get their history). */
     private val newItems = mutableSetOf<String>()
 
     /** Clears local data, waiting for a sync in progress to finish first. */
@@ -100,10 +100,12 @@ class SyncEngine @Inject constructor(
                 db.syncDao.setState(SyncStateEntity(changeCursor = page.nextCursor, accountUid = uid))
             }
             downloaded += page.lists.size + page.categories.size + page.items.size
+            // Per page, not at the end: a pull that fails on a later page doesn't come back for
+            // the items this one brought (the stored cursor is past them).
+            downloadHistoryOfNewItems()
             cursor = page.nextCursor
             if (!page.hasMore) break
         }
-        downloadHistoryOfNewItems()
         SyncOutcome.Synced(push.uploaded, downloaded, push.rejected)
     }
 
@@ -261,8 +263,18 @@ class SyncEngine @Inject constructor(
             }
             handle(remote.putItem(item.uuid, item.toBody(listUuid, row.categoryUuid)), "item ${item.uuid}", counter) { result ->
                 db.withTransaction {
-                    if (result.applied) db.itemDao.markSynced(id, item.updatedAt)
-                    else if (db.itemDao.getEntity(id)?.updatedAt == item.updatedAt) applyItem(result.entity, force = true)
+                    val server = result.entity
+                    val current = db.itemDao.getEntity(id)
+                    val unchangedSince = current?.updatedAt == item.updatedAt && current.priceUpdatedAt == item.priceUpdatedAt
+                    when {
+                        // Both groups of fields are ours: nothing new to take.
+                        result.applied && server.updatedAt == item.updatedAt &&
+                            (server.priceUpdatedAt ?: server.updatedAt) == item.priceUpdatedAt ->
+                            db.itemDao.markSynced(id, item.updatedAt, item.priceUpdatedAt)
+                        // The server kept a newer group (all of it, or e.g. a price it found):
+                        // its row is the merge, take it unless the item was edited meanwhile.
+                        unchangedSince -> applyItem(server, force = true)
+                    }
                 }
             }?.let { return it }
         }
@@ -277,7 +289,7 @@ class SyncEngine @Inject constructor(
         while (true) {
             val batch = db.syncDao.getObservations(OBSERVATION_BATCH)
             if (batch.isEmpty()) return null
-            val dtos = batch.map { PriceObservationDto(it.itemUuid, it.price, it.currency, it.checkedAt, it.source) }
+            val dtos = batch.map { PriceObservationDto(it.itemUuid, it.price, it.currency, it.checkedAt, it.source, it.status) }
             when (val result = remote.reportPrices(dtos)) {
                 is ApiResult.Success -> db.syncDao.removeObservations(batch.map { it.id })
                 is ApiResult.Failure -> {
@@ -369,11 +381,31 @@ class SyncEngine @Inject constructor(
         }
     }
 
+    /**
+     * Takes the server's item, merging with a pending local edit per group of fields: the user's
+     * fields go by `updatedAt`, the price fields by `priceUpdatedAt` (as on the server). So an
+     * offline rename keeps a price the server found meanwhile, and a price typed here keeps a
+     * rename from another device. [force] takes the server's row whole.
+     */
     private suspend fun applyItem(dto: ItemDto, force: Boolean = false) {
         val dao = db.itemDao
         val local = dao.getByUuid(dto.id)
-        if (localWins(SyncEntityType.ITEM, dto.id, local?.syncStatus, local?.updatedAt, dto.updatedAt, force)) return
+        var localUser = false
+        var localPrice = false
+        if (!force) {
+            val deletion = db.syncDao.getDeletion(SyncEntityType.ITEM.name, dto.id)
+            if (deletion != null) {
+                if (deletion.deletedAt > dto.updatedAt) return
+                db.syncDao.removeDeletion(SyncEntityType.ITEM.name, dto.id)
+            }
+            if (local?.syncStatus == SyncStatus.PENDING.name) {
+                localUser = local.updatedAt > dto.updatedAt
+                localPrice = local.priceUpdatedAt > (dto.priceUpdatedAt ?: dto.updatedAt)
+            }
+        }
+        if (localUser && localPrice) return
         if (dto.deletedAt != null) {
+            if (localUser) return // the newer local edit brings it back on upload
             local?.id?.let { dao.delete(it) } // price history goes with it (FK cascade)
             return
         }
@@ -382,15 +414,20 @@ class SyncEngine @Inject constructor(
             ?: local?.categoryId
             ?: db.categoryDao.firstIdOtherThan(-1)
             ?: 0
-        val entity = dto.toEntity(local, listId, categoryId)
+        var entity = dto.toEntity(local, listId, categoryId)
+        if (local != null && (localUser || localPrice)) {
+            if (localUser) entity = entity.withUserFieldsOf(local)
+            if (localPrice) entity = entity.withPriceFieldsOf(local)
+            entity = entity.copy(syncStatus = SyncStatus.PENDING.name) // our part still has to go up
+        }
         if (local == null) {
             val id = dao.insert(entity)
-            db.priceHistoryDao.insert(PriceHistoryEntity(itemId = id, price = entity.price, recordedAt = entity.updatedAt))
+            db.priceHistoryDao.insert(PriceHistoryEntity(itemId = id, price = entity.price, recordedAt = entity.priceUpdatedAt))
             newItems += dto.id
         } else {
             dao.update(entity)
             if (local.price != entity.price) {
-                db.priceHistoryDao.insert(PriceHistoryEntity(itemId = local.id!!, price = entity.price, recordedAt = entity.updatedAt))
+                db.priceHistoryDao.insert(PriceHistoryEntity(itemId = local.id!!, price = entity.price, recordedAt = entity.priceUpdatedAt))
             }
         }
     }

@@ -24,7 +24,30 @@ import kotlin.math.roundToInt
  */
 class AndroidPriceDropNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
-) : PriceDropNotifier {
+) : PriceDropNotifier, BackInStockNotifier {
+
+    /** On the same channel as drops: both are "this is a good time to buy". */
+    override suspend fun show(alert: BackInStockAlert) {
+        if (!Notifications.canPost(context)) return
+        val text = alert.price?.let { context.getString(R.string.notification_back_in_stock_price, Money.format(it, alert.currency)) }
+            ?: context.getString(R.string.notification_back_in_stock_text)
+        val notification = NotificationCompat.Builder(context, Notifications.CHANNEL_PRICE_DROPS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.notification_back_in_stock_title, alert.name))
+            .setContentText(text)
+            .setLargeIcon(loadPicture(alert.imageUrl))
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(Notifications.openItemIntent(context, alert.itemId, REQUEST_CODE_BASE + alert.itemId.toInt()))
+            .setAutoCancel(true)
+            .build()
+        try {
+            // Same tag as drops: one "good time to buy" notification per item, the latest one.
+            NotificationManagerCompat.from(context).notify(TAG, alert.itemId.toInt(), notification)
+        } catch (_: SecurityException) {
+            // Permission revoked between the check and the call.
+        }
+    }
 
     override suspend fun show(alert: PriceDropAlert) {
         if (!Notifications.canPost(context)) return // asked for in 4.3.3; the drop is still saved

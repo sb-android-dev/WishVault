@@ -24,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -100,6 +101,7 @@ class PriceDropTest {
                 it[WishlistItems.currency] = currency
                 it[createdAt] = created
                 it[updatedAt] = created
+                it[priceUpdatedAt] = created
             }
         }
         return itemId
@@ -131,7 +133,8 @@ class PriceDropTest {
         assertEquals(BigDecimal("2899.00"), r[WishlistItems.currentPrice])
         assertEquals(BigDecimal("3199.00"), r[WishlistItems.previousPrice])
         assertEquals(BigDecimal("3199.00"), r[WishlistItems.initialPrice])
-        assertEquals(now.toInstant().toEpochMilli(), r[WishlistItems.updatedAt].toInstant().toEpochMilli())
+        assertEquals(now.toInstant().toEpochMilli(), r[WishlistItems.priceUpdatedAt].toInstant().toEpochMilli())
+        assertTrue(r[WishlistItems.updatedAt].isBefore(now), "the user's edit time stays")
         assertNotEquals(seqBefore, r[WishlistItems.changeSeq], "a new price is a synced change")
         assertEquals(listOf(BigDecimal("2899.00")), history(id).map { it.first })
 

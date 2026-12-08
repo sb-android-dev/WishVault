@@ -89,50 +89,84 @@ class SyncRepository(private val db: Database) {
 
     // Items
 
+    /**
+     * Two groups of fields, each won by its own edit time: the price fields by `priceUpdatedAt`,
+     * everything else by `updatedAt`. So an offline rename keeps a newer price the server found
+     * meanwhile, and a late offline edit doesn't roll that price back.
+     */
     suspend fun upsertItem(uid: String, id: Uuid, item: ValidItem): UpsertResult<ItemDto> = db.query {
         lockUser(uid)
         requireOwned(Wishlists, uid, item.listId) { "Unknown list ${item.listId}; sync the list first" }
         item.categoryId?.let { requireOwned(Categories, uid, it) { "Unknown category $it; sync the category first" } }
 
-        val oldPrice = WishlistItems.select(WishlistItems.currentPrice, WishlistItems.userId)
+        val old = WishlistItems.select(
+            WishlistItems.currentPrice, WishlistItems.userId, WishlistItems.productHash,
+            WishlistItems.updatedAt, WishlistItems.priceUpdatedAt, WishlistItems.deletedAt,
+        )
             .where { WishlistItems.id eq id }
+            .forUpdate()
             .singleOrNull()
-            ?.takeIf { it[WishlistItems.userId] == uid }
-            ?.get(WishlistItems.currentPrice)
+        // A UUID collision with another user's row: practically impossible, never overwritten.
+        if (old != null && old[WishlistItems.userId] != uid) throw ApiException(HttpStatusCode.Conflict, "This ID is already in use")
+        val oldPrice = old?.get(WishlistItems.currentPrice)
+        val userFields = old == null || old[WishlistItems.updatedAt].isBefore(item.updatedAt)
+        // A deleted item stays deleted: only an edit that wins the user fields brings it back.
+        val priceFields = old == null || (
+            old[WishlistItems.priceUpdatedAt].isBefore(item.priceUpdatedAt) && (userFields || old[WishlistItems.deletedAt] == null)
+        )
+        // Stock is the product's: an item now pointing at another product starts unknown.
+        val productChanged = old != null && old[WishlistItems.productHash] != item.productHash
 
-        val applied = lastWriteWins(WishlistItems, uid, id, item.updatedAt) {
-            it[listId] = item.listId
-            it[categoryId] = item.categoryId
-            it[name] = item.name
-            it[note] = item.note
-            it[url] = item.url
-            it[normalizedUrl] = item.normalizedUrl
-            it[productHash] = item.productHash
-            it[imageUrl] = item.imageUrl
-            it[priority] = item.priority
-            it[currentPrice] = item.currentPrice
-            it[initialPrice] = item.initialPrice
-            it[previousPrice] = item.previousPrice
-            it[targetPrice] = item.targetPrice
-            it[currency] = item.currency
-            it[status] = item.status.name
-            it[isPurchased] = item.isPurchased
-            it[purchasedAt] = item.purchasedAt
-            it[targetDate] = item.targetDate
-            it[createdAt] = item.createdAt
-            it[updatedAt] = item.updatedAt
-            it[deletedAt] = item.deletedAt
+        val write: WishlistItems.(UpdateBuilder<*>) -> Unit = {
+            if (userFields) writeUserFields(it, item, productChanged)
+            if (priceFields) {
+                it[currentPrice] = item.currentPrice
+                it[initialPrice] = item.initialPrice
+                it[previousPrice] = item.previousPrice
+                it[priceUpdatedAt] = item.priceUpdatedAt
+            }
         }
+        when {
+            old == null -> WishlistItems.insert {
+                it[WishlistItems.id] = id
+                it[WishlistItems.userId] = uid
+                WishlistItems.write(it)
+            }
+            userFields || priceFields -> WishlistItems.update({ WishlistItems.id eq id }) { WishlistItems.write(it) }
+        }
+        val applied = userFields || priceFields
         // Every new price the app reports becomes a point on the item's price chart.
         val newPrice = item.currentPrice
-        if (applied && newPrice != null && (oldPrice == null || oldPrice.compareTo(newPrice) != 0)) {
+        if (priceFields && newPrice != null && (oldPrice == null || oldPrice.compareTo(newPrice) != 0)) {
             PriceHistory.insert {
                 it[itemId] = id
                 it[price] = newPrice
-                it[recordedAt] = item.updatedAt
+                it[recordedAt] = item.priceUpdatedAt
             }
         }
         UpsertResult(applied, WishlistItems.byId(id).toItemDto())
+    }
+
+    private fun WishlistItems.writeUserFields(it: UpdateBuilder<*>, item: ValidItem, productChanged: Boolean) {
+        it[listId] = item.listId
+        it[categoryId] = item.categoryId
+        it[name] = item.name
+        it[note] = item.note
+        it[url] = item.url
+        it[normalizedUrl] = item.normalizedUrl
+        it[productHash] = item.productHash
+        it[imageUrl] = item.imageUrl
+        it[priority] = item.priority
+        it[targetPrice] = item.targetPrice
+        it[currency] = item.currency
+        it[status] = item.status.name
+        it[isPurchased] = item.isPurchased
+        it[purchasedAt] = item.purchasedAt
+        it[targetDate] = item.targetDate
+        it[createdAt] = item.createdAt
+        it[updatedAt] = item.updatedAt
+        it[deletedAt] = item.deletedAt
+        if (productChanged) it[stockStatus] = null
     }
 
     suspend fun deleteItem(uid: String, id: Uuid, at: OffsetDateTime) = db.query {
@@ -311,8 +345,10 @@ private fun ResultRow.toItemDto() = ItemDto(
     // an item the server can't read (check_blocked) as just checked and put off checking it itself.
     lastCheckedAt = this[WishlistItems.lastCheckedAt]?.takeIf { this[WishlistItems.checkFailures] == 0 }?.toMillis(),
     checkBlocked = this[WishlistItems.checkBlocked],
+    stockStatus = this[WishlistItems.stockStatus],
     createdAt = this[WishlistItems.createdAt].toMillis(),
     updatedAt = this[WishlistItems.updatedAt].toMillis(),
+    priceUpdatedAt = this[WishlistItems.priceUpdatedAt].toMillis(),
     deletedAt = this[WishlistItems.deletedAt]?.toMillis(),
     changeSeq = this[WishlistItems.changeSeq],
 )

@@ -79,7 +79,7 @@ class WebViewPageExtractor @Inject constructor(@ApplicationContext private val c
             withTimeoutOrNull(PAGE_LOAD_TIMEOUT_MS) { loaded.await() }
             while (!failed) {
                 fields = RenderedPageParser.parseFields(evaluate(webView, script))
-                if (fields?.blocked == true || fields?.price?.isNotEmpty() == true) break
+                if (fields?.blocked == true || fields?.unavailable == true || fields?.price?.isNotEmpty() == true) break
                 delay(POLL_INTERVAL_MS) // the price is often rendered after the page "finishes"
             }
         }

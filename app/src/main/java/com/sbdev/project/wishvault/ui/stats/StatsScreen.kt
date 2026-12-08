@@ -47,6 +47,8 @@ import androidx.lifecycle.viewModelScope
 import com.sbdev.project.wishvault.R
 import com.sbdev.project.wishvault.core.Dates
 import com.sbdev.project.wishvault.domain.WishlistStats
+import com.sbdev.project.wishvault.domain.model.Totals
+import com.sbdev.project.wishvault.ui.components.LocalCurrency
 import com.sbdev.project.wishvault.domain.computeStats
 import com.sbdev.project.wishvault.domain.model.Priority
 import com.sbdev.project.wishvault.domain.model.WishItem
@@ -94,7 +96,7 @@ class StatsViewModel @Inject constructor(
         StatsUiState(
             allLists = all,
             listName = current?.let { "${it.emoji} ${it.name}" }.orEmpty(),
-            stats = computeStats(list, LocalDate.now()),
+            stats = computeStats(list, LocalDate.now(), s.currencyCode),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
 
@@ -176,12 +178,14 @@ fun StatsRoot(onBack: () -> Unit, viewModel: StatsViewModel = hiltViewModel()) {
                 }
 
                 SectionCard(stringResource(R.string.stat_by_priority)) {
-                    val max = stats.byPriority.values.maxOrNull()?.takeIf { it > 0 } ?: 1.0
+                    // Bars compare amounts in the app currency; the text shows every currency.
+                    val appCurrency = LocalCurrency.current
+                    val max = stats.byPriority.values.maxOfOrNull { it.amountIn(appCurrency) }?.takeIf { it > 0 } ?: 1.0
                     Priority.entries.reversed().forEach { p ->
-                        val total = stats.byPriority[p] ?: 0.0
+                        val total = stats.byPriority[p] ?: Totals.Zero
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
                             Text(priorityLabel(p), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(72.dp))
-                            Box(Modifier.weight(1f)) { Bar((total / max).toFloat(), priorityColor(p)) }
+                            Box(Modifier.weight(1f)) { Bar((total.amountIn(appCurrency) / max).toFloat(), priorityColor(p)) }
                             Text(
                                 money(total),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -199,7 +203,7 @@ fun StatsRoot(onBack: () -> Unit, viewModel: StatsViewModel = hiltViewModel()) {
             }
             if (stats.atTargetPrice.isNotEmpty()) {
                 SectionCard(stringResource(R.string.stat_at_target)) {
-                    stats.atTargetPrice.forEach { ItemRow(it, money(it.price)) }
+                    stats.atTargetPrice.forEach { ItemRow(it, money(it)) }
                 }
             }
         }

@@ -39,6 +39,7 @@ import com.sbdev.project.wishvault.MainActivity
 import com.sbdev.project.wishvault.R
 import com.sbdev.project.wishvault.core.Money
 import com.sbdev.project.wishvault.di.ApplicationScope
+import com.sbdev.project.wishvault.domain.model.Totals
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.ui.theme.DarkColors
 import com.sbdev.project.wishvault.ui.theme.LightColors
@@ -95,8 +96,8 @@ class WishlistWidget : GlanceAppWidget() {
             .take(MAX_ITEMS)
         return WidgetData(
             listName = list?.let { "${it.emoji} ${it.name}" } ?: context.getString(R.string.app_name),
-            total = Money.format(pending.sumOf { it.price }, settings.currencyCode),
-            items = top.map { it.name to Money.format(it.price, settings.currencyCode) },
+            total = Money.formatAll(Totals.of(pending).inCurrencies(settings.currencyCode)),
+            items = top.map { it.name to Money.format(it.price, it.currency ?: settings.currencyCode) },
         )
     }
 

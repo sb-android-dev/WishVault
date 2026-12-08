@@ -1,5 +1,8 @@
 package com.sbdev.project.wishvault.ui.home
 
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.RemoveShoppingCart
+import com.sbdev.project.wishvault.domain.model.StockStatus
 import com.sbdev.project.wishvault.domain.pricecheck.LastPriceCheck
 import com.sbdev.project.wishvault.domain.pricecheck.ManualCheckResult
 import androidx.compose.material.icons.outlined.Refresh
@@ -753,18 +756,18 @@ private fun PriceColumn(item: WishItem, horizontalAlignment: Alignment.Horizonta
     val previous = item.previousPrice.takeIf { !item.isPurchased && item.priceDrop != null }
     val percent = item.priceDropPercent
     val description = if (previous != null) {
-        stringResource(R.string.price_dropped_description, money(item.price), money(previous))
+        stringResource(R.string.price_dropped_description, money(item), money(item, previous))
     } else {
-        money(item.price)
+        money(item)
     }
     Column(
         horizontalAlignment = horizontalAlignment,
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
     ) {
-        Text(money(item.price), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(money(item), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         if (previous != null) {
             Text(
-                money(previous),
+                money(item, previous),
                 style = MaterialTheme.typography.bodySmall,
                 textDecoration = TextDecoration.LineThrough,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -847,6 +850,20 @@ private fun ItemBadges(item: WishItem) {
         if (!item.isPurchased && item.priority != Priority.MEDIUM) add {
             val color = priorityColor(item.priority)
             SmallBadge(priorityLabel(item.priority), color.copy(alpha = 0.15f), color)
+        }
+        if (!item.isPurchased && item.stockStatus == StockStatus.GONE) add {
+            SmallBadge(
+                stringResource(R.string.badge_link_broken),
+                MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer,
+                icon = Icons.Outlined.LinkOff,
+            )
+        }
+        if (!item.isPurchased && item.stockStatus == StockStatus.OUT_OF_STOCK) add {
+            SmallBadge(
+                stringResource(R.string.badge_out_of_stock),
+                MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant,
+                icon = Icons.Outlined.RemoveShoppingCart,
+            )
         }
         if (!item.isPurchased && item.isAtTargetPrice) add {
             SmallBadge(

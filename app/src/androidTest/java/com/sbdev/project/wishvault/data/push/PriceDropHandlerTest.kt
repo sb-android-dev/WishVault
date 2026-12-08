@@ -90,7 +90,7 @@ class PriceDropHandlerTest {
     @Test
     fun savesTheDropAndNotifies() = runTest {
         val (id, uuid) = addItem(price = 1000.0)
-        db.itemDao.markSynced(id, db.itemDao.getEntity(id)!!.updatedAt)
+        db.itemDao.getEntity(id)!!.let { db.itemDao.markSynced(id, it.updatedAt, it.priceUpdatedAt) }
         val before = db.itemDao.getEntity(id)!!
 
         assertEquals(PriceDropOutcome.NOTIFIED, handler.handle(push(uuid, 800.0, oldPrice = 1000.0)))

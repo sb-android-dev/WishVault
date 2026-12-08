@@ -144,12 +144,13 @@ class PushTokenWorker @AssistedInject constructor(
     }
 }
 
-/** Receives FCM token changes and price-drop messages. */
+/** Receives FCM token changes, price-drop and back-in-stock messages. */
 @AndroidEntryPoint
 class WishVaultMessagingService : FirebaseMessagingService() {
 
     @Inject lateinit var scheduler: PushScheduler
     @Inject lateinit var priceDrops: PriceDropHandler
+    @Inject lateinit var backInStock: BackInStockHandler
 
     override fun onNewToken(token: String) {
         scheduler.register()
@@ -160,7 +161,12 @@ class WishVaultMessagingService : FirebaseMessagingService() {
      * which saving the drop and building the notification fit in.
      */
     override fun onMessageReceived(message: RemoteMessage) {
-        val outcome = runBlocking { priceDrops.handle(message.data) }
+        val outcome = runBlocking {
+            when (message.data["type"]) {
+                BackInStockMessage.TYPE -> backInStock.handle(message.data)
+                else -> priceDrops.handle(message.data)
+            }
+        }
         Log.i(TAG, "Push ${message.data["type"]}: $outcome")
     }
 

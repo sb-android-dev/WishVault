@@ -30,6 +30,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
+import com.sbdev.project.wishvault.api.db.WishlistItems
+import com.sbdev.project.wishvault.api.jobs.FetchResult
+import com.sbdev.project.wishvault.api.jobs.PriceRecorder
+import java.time.Instant
+import java.time.ZoneOffset
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -380,6 +388,117 @@ class SyncApiTest {
         val history = device.history(itemId)
         assertEquals(listOf(1999.0, 1899.0), history.map { it.price })
         assertEquals(listOf(T0, T0 + 2), history.map { it.recordedAt })
+    }
+
+    @Test
+    fun `stock status is the server's, and an item pointing at another product starts unknown`() = testApplication {
+        setUp()
+        val device = Device(client)
+        val listId = device.newList()
+        val id = Uuid.random().toString()
+        device.putItem(id, item(listId).copy(productHash = "shoe"))
+        transaction(TestDatabase.db) {
+            WishlistItems.update({ WishlistItems.id eq Uuid.parse(id) }) { it[stockStatus] = "OUT_OF_STOCK" }
+        }
+
+        val renamed = device.putItem(id, item(listId, name = "Renamed", updatedAt = T0 + 1_000).copy(productHash = "shoe"))
+        assertEquals("OUT_OF_STOCK", renamed.entity.stockStatus, "an edit doesn't touch it")
+
+        val relinked = device.putItem(id, item(listId, updatedAt = T0 + 2_000).copy(productHash = "boot"))
+        assertNull(relinked.entity.stockStatus)
+    }
+
+    // Conflicts: user fields and price fields are won apart
+
+    /** The server finds [price] on the item's page at [at] (as the sweep or another phone would). */
+    private suspend fun serverFindsPrice(device: Device, itemId: String, price: Double, at: Long) {
+        PriceRecorder(TestDatabase.db).apply(
+            Uuid.parse(itemId), device.uid, FetchResult.Found(price, "INR"), Instant.ofEpochMilli(at).atOffset(ZoneOffset.UTC),
+        )
+    }
+
+    @Test
+    fun `a server price change leaves the item's edit time alone`() = testApplication {
+        setUp()
+        val device = Device(client)
+        val listId = device.newList()
+        val id = Uuid.random().toString()
+        device.putItem(id, item(listId, price = 1899.0))
+
+        serverFindsPrice(device, id, 1499.0, at = T0 + 10_000)
+
+        val item = device.changes().items.single { it.id == id }
+        assertEquals(1499.0, item.currentPrice)
+        assertEquals(T0, item.updatedAt)
+        assertEquals(T0 + 10_000, item.priceUpdatedAt)
+    }
+
+    @Test
+    fun `an offline edit made before a server price change keeps both`() = testApplication {
+        setUp()
+        val device = Device(client)
+        val listId = device.newList()
+        val id = Uuid.random().toString()
+        device.putItem(id, item(listId, price = 1899.0))
+        serverFindsPrice(device, id, 1499.0, at = T0 + 10_000)
+
+        // Renamed offline at T0 + 5s, before the check; uploaded after it with the old price.
+        val result = device.putItem(id, item(listId, name = "Renamed", price = 1899.0, updatedAt = T0 + 5_000).copy(priceUpdatedAt = T0))
+
+        assertTrue(result.applied)
+        assertEquals("Renamed", result.entity.name)
+        assertEquals(1499.0, result.entity.currentPrice)
+        assertEquals(1899.0, result.entity.previousPrice)
+        assertEquals(listOf(1899.0, 1499.0), device.history(id).map { it.price })
+    }
+
+    @Test
+    fun `a late offline edit does not roll back a newer server price`() = testApplication {
+        setUp()
+        val device = Device(client)
+        val listId = device.newList()
+        val id = Uuid.random().toString()
+        device.putItem(id, item(listId, price = 1899.0))
+        serverFindsPrice(device, id, 1499.0, at = T0 + 10_000)
+
+        // Edited after the check, by a device that hadn't synced it yet.
+        val result = device.putItem(id, item(listId, name = "Renamed", price = 1899.0, updatedAt = T0 + 20_000).copy(priceUpdatedAt = T0))
+
+        assertEquals("Renamed", result.entity.name)
+        assertEquals(T0 + 20_000, result.entity.updatedAt)
+        assertEquals(1499.0, result.entity.currentPrice)
+        assertEquals(T0 + 10_000, result.entity.priceUpdatedAt)
+    }
+
+    @Test
+    fun `a price the user typed after the server's wins`() = testApplication {
+        setUp()
+        val device = Device(client)
+        val listId = device.newList()
+        val id = Uuid.random().toString()
+        device.putItem(id, item(listId, price = 1899.0))
+        serverFindsPrice(device, id, 1499.0, at = T0 + 10_000)
+
+        val result = device.putItem(id, item(listId, price = 1299.0, updatedAt = T0 + 20_000).copy(priceUpdatedAt = T0 + 20_000))
+
+        assertTrue(result.applied)
+        assertEquals(1299.0, result.entity.currentPrice)
+        assertEquals(listOf(1899.0, 1499.0, 1299.0), device.history(id).map { it.price })
+    }
+
+    @Test
+    fun `an upload that loses both groups changes nothing`() = testApplication {
+        setUp()
+        val device = Device(client)
+        val listId = device.newList()
+        val id = Uuid.random().toString()
+        device.putItem(id, item(listId, name = "New", price = 1899.0, updatedAt = T0 + 5_000))
+
+        val stale = device.putItem(id, item(listId, name = "Old", price = 999.0, updatedAt = T0 + 1_000))
+
+        assertFalse(stale.applied)
+        assertEquals("New", stale.entity.name)
+        assertEquals(1899.0, stale.entity.currentPrice)
     }
 
     @Test

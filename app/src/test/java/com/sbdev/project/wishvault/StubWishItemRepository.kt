@@ -4,6 +4,7 @@ import com.sbdev.project.wishvault.product.price.PriceChange
 import com.sbdev.project.wishvault.domain.model.DeletedItem
 import com.sbdev.project.wishvault.domain.model.PricePoint
 import com.sbdev.project.wishvault.domain.model.WishItem
+import com.sbdev.project.wishvault.domain.pricecheck.StockSeen
 import com.sbdev.project.wishvault.domain.repository.WishItemRepository
 import com.sbdev.project.wishvault.domain.url.LinkIdentity
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,7 @@ open class StubWishItemRepository : WishItemRepository {
     override suspend fun itemsNeedingLinkResolution(includeUnresolvedShortHashes: Boolean): List<Long> = unused()
     override suspend fun itemsDueForPriceCheck(checkedBefore: Long, limit: Int, onlyServerBlocked: Boolean): List<WishItem> = unused()
     override suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange = unused()
+    override suspend fun recordStock(id: Long, seen: StockSeen, checkedAt: Long): Unit = unused()
     override suspend fun findByProductHash(productHash: String): List<WishItem> = unused()
     override suspend fun markDropSeen(id: Long): Unit = unused()
     override suspend fun dismissDropAlert(id: Long): Unit = unused()

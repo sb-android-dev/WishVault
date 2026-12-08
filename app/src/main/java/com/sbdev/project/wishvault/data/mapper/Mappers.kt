@@ -14,6 +14,8 @@ import com.sbdev.project.wishvault.domain.model.SyncStatus
 import com.sbdev.project.wishvault.domain.model.WishItem
 import com.sbdev.project.wishvault.domain.model.Wishlist
 import com.sbdev.project.wishvault.domain.model.WishlistSummary
+import com.sbdev.project.wishvault.domain.model.Totals
+import com.sbdev.project.wishvault.domain.model.StockStatus
 
 /** Shown if an item somehow points at a category that no longer exists. */
 val UnknownCategory = Category(id = -1, name = "Uncategorized", color = ColorUtils.parse("#b0bec5"), iconKey = "other")
@@ -62,6 +64,9 @@ fun WishItemWithCategory.toDomain() = WishItem(
     hasUnreadDrop = item.hasUnreadDrop,
     isAlertDismissed = item.isAlertDismissed,
     lastCheckedAt = item.lastCheckedAt,
+    stockStatus = StockStatus.fromName(item.stockStatus),
+    goneSince = item.goneSince,
+    priceUpdatedAt = item.priceUpdatedAt,
     syncStatus = SyncStatus.fromName(item.syncStatus),
 )
 
@@ -92,6 +97,9 @@ fun WishItem.toEntity(uuid: String) = WishItemEntity(
     isAlertDismissed = isAlertDismissed,
     lastCheckedAt = lastCheckedAt,
     syncStatus = syncStatus.name,
+    stockStatus = stockStatus?.name,
+    goneSince = goneSince,
+    priceUpdatedAt = priceUpdatedAt,
 )
 
 fun WishlistEntity.toDomain() = Wishlist(id, name, emoji, createdAt, sortIndex)
@@ -108,7 +116,7 @@ fun Wishlist.toEntity(uuid: String, updatedAt: Long) = WishlistEntity(
     syncStatus = SyncStatus.PENDING.name,
 )
 
-fun WishlistSummaryRow.toDomain() = WishlistSummary(list.toDomain(), pendingCount, pendingTotal)
+fun WishlistSummaryRow.toDomain(pendingTotal: Totals) = WishlistSummary(list.toDomain(), pendingCount, pendingTotal)
 
 fun PriceHistoryEntity.toDomain() = PricePoint(id, itemId, price, recordedAt)
 

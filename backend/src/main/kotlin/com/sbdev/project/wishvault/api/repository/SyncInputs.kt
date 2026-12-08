@@ -58,6 +58,8 @@ data class ValidItem(
     val targetDate: OffsetDateTime?,
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime,
+    /** Edit time of the price fields. */
+    val priceUpdatedAt: OffsetDateTime,
     val deletedAt: OffsetDateTime?,
 )
 
@@ -113,6 +115,7 @@ class SyncValidator(
         targetDate = body.targetDate?.let { time(it, "targetDate") },
         createdAt = time(body.createdAt, "createdAt"),
         updatedAt = editTime(body.updatedAt, "updatedAt"),
+        priceUpdatedAt = editTime(body.priceUpdatedAt ?: body.updatedAt, "priceUpdatedAt"),
         deletedAt = body.deletedAt?.let { editTime(it, "deletedAt") },
     )
 

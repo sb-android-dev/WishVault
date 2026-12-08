@@ -89,6 +89,8 @@ data class ItemBody(
     val targetDate: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Edit time of the price fields, won apart from [updatedAt]. */
+    val priceUpdatedAt: Long? = null,
     val deletedAt: Long? = null,
 )
 
@@ -117,8 +119,12 @@ data class ItemDto(
     val lastCheckedAt: Long? = null,
     /** The server's checks keep being blocked: check this item on the phone (server-set only). */
     val checkBlocked: Boolean = false,
+    /** `IN_STOCK`, `OUT_OF_STOCK` or `GONE` from the price checks of the product (server-set only). */
+    val stockStatus: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Edit time of the price fields; null from a server before it (then [updatedAt]). */
+    val priceUpdatedAt: Long? = null,
     val deletedAt: Long? = null,
     val changeSeq: Long,
 )
@@ -182,6 +188,8 @@ data class PriceObservationDto(
     val checkedAt: Long,
     /** `CHECK` or `PREVIEW`. */
     val source: String,
+    /** `FOUND`, `NO_PRICE`, `OUT_OF_STOCK` or `GONE`. */
+    val status: String = "FOUND",
 )
 
 @Serializable

@@ -82,6 +82,11 @@ data class ItemBody(
     val targetDate: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
+    /**
+     * Edit time of the price fields (currentPrice, initialPrice, previousPrice), which win or lose
+     * apart from the rest of the item. Apps from before it send none: [updatedAt] stands in.
+     */
+    val priceUpdatedAt: Long? = null,
     val deletedAt: Long? = null,
 )
 
@@ -116,8 +121,12 @@ data class ItemDto(
      * device and upload what it finds. Set by the server only; ignored in uploads.
      */
     val checkBlocked: Boolean = false,
+    /** `IN_STOCK`, `OUT_OF_STOCK` or `GONE` (a dead link), from phones' readings; null: not known. Server-set. */
+    val stockStatus: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Edit time of the price fields; see [ItemBody.priceUpdatedAt]. */
+    val priceUpdatedAt: Long,
     val deletedAt: Long? = null,
     val changeSeq: Long,
 )

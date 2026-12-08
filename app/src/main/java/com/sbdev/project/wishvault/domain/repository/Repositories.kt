@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.domain.repository
 
+import com.sbdev.project.wishvault.domain.pricecheck.StockSeen
 import com.sbdev.project.wishvault.product.price.PriceChange
 import android.net.Uri
 import com.sbdev.project.wishvault.domain.model.AppSettings
@@ -51,6 +52,9 @@ interface WishItemRepository {
      * raises an unread alert, a rise clears it. [newPrice] null means the price couldn't be read.
      */
     suspend fun recordPriceCheck(id: Long, newPrice: Double?, checkedAt: Long): PriceChange
+
+    /** Applies what a price check saw of the product's stock (see `StockRules`). */
+    suspend fun recordStock(id: Long, seen: StockSeen, checkedAt: Long)
 
     /** Items whose link identifies the same product (see `ProductUrlNormalizer`). */
     suspend fun findByProductHash(productHash: String): List<WishItem>
