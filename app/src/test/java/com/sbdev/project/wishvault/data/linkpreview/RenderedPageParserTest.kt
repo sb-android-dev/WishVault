@@ -79,6 +79,15 @@ class RenderedPageParserTest {
     }
 
     @Test
+    fun `a settled page without a price gives none`() {
+        // Amazon without a featured offer: the buy box rendered, with no price to pay.
+        val raw = jsValue("""{"url":"$URL","title":"Car holder","image":"","price":"","blocked":false,"unavailable":false,"settled":true}""")
+        val fields = RenderedPageParser.parseFields(raw)!!
+        assertTrue(fields.settled)
+        assertNull(RenderedPageParser.toPreview(fields, null)?.price)
+    }
+
+    @Test
     fun `an unavailable page gives no price, whatever is still on screen`() {
         val raw = jsValue("""{"url":"$URL","title":"iPhone 13","image":"","price":"","blocked":false,"unavailable":true}""")
         assertTrue(RenderedPageParser.parseFields(raw)!!.unavailable)

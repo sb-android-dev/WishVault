@@ -28,6 +28,8 @@ class ProductPageFixturesTest {
         Case("shopify-json-ld.html", "https://goods.example.com/products/classic-wallet", "Classic Leather Wallet", 49.0, "USD", Availability.IN_STOCK),
         // Out of stock: the stale price on the page is not taken.
         Case("amazon-out-of-stock.html", "https://www.amazon.in/dp/B0863TXGM3", "Sony WH-1000XM4 Wireless Noise Cancelling Headphones", null, null, Availability.OUT_OF_STOCK),
+        // No featured offer: no price, not the sponsored product's nor the lowest other offer.
+        Case("amazon-no-featured-offer.html", "https://www.amazon.in/dp/B0DB269JKH", "Portronics Clamp M4 Car Smartphones Holder Stand", null, null, null),
         Case("flipkart-sold-out.html", "https://www.flipkart.com/apple-iphone-13/p/itm6c601e0a58b3c", "Apple iPhone 13 (Midnight, 128 GB)", null, null, Availability.OUT_OF_STOCK),
         Case("meta-tags-only.html", "https://shop.example.de/kaffeemuehle-classic", "Kaffeemühle Classic", 89.9, "EUR"),
     )
