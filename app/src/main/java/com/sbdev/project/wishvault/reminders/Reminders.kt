@@ -125,7 +125,6 @@ object Notifications {
     const val CHANNEL_PRICE_DROPS = "price_drops"
 
     fun createChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val reminders = NotificationChannel(
             CHANNEL_REMINDERS,
             context.getString(R.string.channel_reminders),

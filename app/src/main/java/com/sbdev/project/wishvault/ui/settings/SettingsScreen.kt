@@ -458,12 +458,9 @@ private fun NotificationsRow() {
             Icon(if (allowed) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff, null)
         },
         modifier = if (allowed) Modifier else Modifier.clickable {
-            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startActivity(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            } else {
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-            }
-            context.startActivity(intent)
+            )
         },
     )
 }
