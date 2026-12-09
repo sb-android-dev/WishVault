@@ -1,5 +1,7 @@
 package com.sbdev.project.wishvault.ui.auth
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -144,8 +146,10 @@ private fun GoogleSignInButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (isLoading) {
+                val progress = stringResource(R.string.sign_in_progress)
                 CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
+                    // Labelled, so the button isn't announced as unlabelled while it waits.
+                    modifier = Modifier.size(22.dp).semantics { contentDescription = progress },
                     strokeWidth = 2.dp,
                     color = content,
                 )

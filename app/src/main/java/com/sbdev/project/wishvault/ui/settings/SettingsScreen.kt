@@ -228,9 +228,6 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
     val developer by viewModel.developer.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val signOutStep by viewModel.signOutStep.collectAsStateWithLifecycle()
-    var themeDialog by rememberSaveable { mutableStateOf(false) }
-    var currencyDialog by rememberSaveable { mutableStateOf(false) }
-    var confirmRestore by rememberSaveable { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let(viewModel::exportJson)
@@ -256,6 +253,56 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
         }
     }
 
+    SettingsScreen(
+        settings = settings,
+        account = account,
+        developer = developer,
+        signOutStep = signOutStep,
+        snackbarHostState = snackbar,
+        onBack = onBack,
+        onRequestSignOut = viewModel::requestSignOut,
+        onConfirmSignOut = viewModel::confirmSignOut,
+        onSignOutAnyway = viewModel::signOutAnyway,
+        onCancelSignOut = viewModel::cancelSignOut,
+        onSetTheme = { viewModel.setTheme(it) },
+        onSetDynamicColor = { viewModel.setDynamicColor(it) },
+        onSetCurrency = { viewModel.setCurrency(it) },
+        onBackup = { exportLauncher.launch("wishvault-backup-${LocalDate.now()}.json") },
+        onRestore = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+        onExportCsv = { csvLauncher.launch("wishvault-${LocalDate.now()}.csv") },
+        onCheckPricesNow = { viewModel.checkPricesNow() },
+    )
+}
+
+/**
+ * Settings, without the ViewModel or file pickers. [account] null: signed out (no Account
+ * section; the app then shows sign-in instead). [developer]: the account may use Developer tools.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    account: AuthUser?,
+    developer: Boolean,
+    signOutStep: SignOutStep,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit,
+    onRequestSignOut: () -> Unit,
+    onConfirmSignOut: () -> Unit,
+    onSignOutAnyway: () -> Unit,
+    onCancelSignOut: () -> Unit,
+    onSetTheme: (ThemeMode) -> Unit,
+    onSetDynamicColor: (Boolean) -> Unit,
+    onSetCurrency: (String) -> Unit,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit,
+    onExportCsv: () -> Unit,
+    onCheckPricesNow: () -> Unit,
+) {
+    var themeDialog by rememberSaveable { mutableStateOf(false) }
+    var currencyDialog by rememberSaveable { mutableStateOf(false) }
+    var confirmRestore by rememberSaveable { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -265,7 +312,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 },
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             account?.let { user ->
@@ -279,7 +326,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                     headlineContent = { Text(stringResource(R.string.action_sign_out)) },
                     supportingContent = { Text(stringResource(R.string.settings_sign_out_desc)) },
                     leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null) },
-                    modifier = Modifier.clickable { viewModel.requestSignOut() },
+                    modifier = Modifier.clickable(onClick = onRequestSignOut),
                 )
             }
 
@@ -297,8 +344,8 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                     headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
                     supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
                     leadingContent = { Icon(Icons.Outlined.Palette, null) },
-                    trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = { viewModel.setDynamicColor(it) }) },
-                    modifier = Modifier.clickable { viewModel.setDynamicColor(!settings.dynamicColor) },
+                    trailingContent = { Switch(checked = settings.dynamicColor, onCheckedChange = onSetDynamicColor) },
+                    modifier = Modifier.clickable { onSetDynamicColor(!settings.dynamicColor) },
                 )
             }
             ListItem(
@@ -313,7 +360,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 headlineContent = { Text(stringResource(R.string.settings_backup)) },
                 supportingContent = { Text(stringResource(R.string.settings_backup_desc)) },
                 leadingContent = { Icon(Icons.Outlined.Backup, null) },
-                modifier = Modifier.clickable { exportLauncher.launch("wishvault-backup-${LocalDate.now()}.json") },
+                modifier = Modifier.clickable(onClick = onBackup),
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_restore)) },
@@ -325,7 +372,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                 headlineContent = { Text(stringResource(R.string.settings_export_csv)) },
                 supportingContent = { Text(stringResource(R.string.settings_export_csv_desc)) },
                 leadingContent = { Icon(Icons.Outlined.TableChart, null) },
-                modifier = Modifier.clickable { csvLauncher.launch("wishvault-${LocalDate.now()}.csv") },
+                modifier = Modifier.clickable(onClick = onExportCsv),
             )
 
             if (developer) {
@@ -334,7 +381,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
                     headlineContent = { Text(stringResource(R.string.debug_check_prices)) },
                     supportingContent = { Text(stringResource(R.string.debug_check_prices_desc)) },
                     leadingContent = { Icon(Icons.Outlined.Sync, null) },
-                    modifier = Modifier.clickable { viewModel.checkPricesNow() },
+                    modifier = Modifier.clickable(onClick = onCheckPricesNow),
                 )
             }
 
@@ -353,7 +400,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
             options = ThemeMode.entries,
             selected = settings.themeMode,
             label = { themeLabel(it) },
-            onSelect = { viewModel.setTheme(it); themeDialog = false },
+            onSelect = { onSetTheme(it); themeDialog = false },
             onDismiss = { themeDialog = false },
         )
     }
@@ -363,15 +410,15 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
             options = Money.supportedCurrencies,
             selected = settings.currencyCode,
             label = { currencyLabel(it) },
-            onSelect = { viewModel.setCurrency(it); currencyDialog = false },
+            onSelect = { onSetCurrency(it); currencyDialog = false },
             onDismiss = { currencyDialog = false },
         )
     }
     SignOutDialogs(
         step = signOutStep,
-        onConfirm = viewModel::confirmSignOut,
-        onSignOutAnyway = viewModel::signOutAnyway,
-        onCancel = viewModel::cancelSignOut,
+        onConfirm = onConfirmSignOut,
+        onSignOutAnyway = onSignOutAnyway,
+        onCancel = onCancelSignOut,
     )
     if (confirmRestore) {
         AlertDialog(
@@ -381,7 +428,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
             confirmButton = {
                 TextButton(onClick = {
                     confirmRestore = false
-                    importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                    onRestore()
                 }) { Text(stringResource(R.string.action_choose_file)) }
             },
             dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text(stringResource(R.string.action_cancel)) } },
@@ -411,12 +458,9 @@ private fun NotificationsRow() {
             Icon(if (allowed) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff, null)
         },
         modifier = if (allowed) Modifier else Modifier.clickable {
-            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startActivity(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            } else {
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-            }
-            context.startActivity(intent)
+            )
         },
     )
 }

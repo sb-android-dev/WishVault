@@ -1,25 +1,20 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.kts.
+# R8 rules for the release build (minified and resource-shrunk).
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Audited (6.4): every library the app uses ships its own consumer rules, applied automatically:
+# Room, kotlinx.serialization (generated $$serializer classes), OkHttp, Firebase Auth/Messaging,
+# Credential Manager + Play services auth, googleid, Hilt/Dagger, WorkManager, Glance, DataStore,
+# Coil, Jsoup and Navigation. The app has no reflection of its own (no Gson/Moshi/Retrofit) and
+# the Tier 2 WebView only uses evaluateJavascript (no @JavascriptInterface), so it needs no
+# rules of its own beyond those below. R8 reports no missing classes.
+# Check after a dependency upgrade: app/build/outputs/mapping/release/configuration.txt.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Readable crash stack traces: line numbers stay, file names become "SourceFile". Play Console
+# deobfuscates them with the mapping.txt uploaded alongside the bundle.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
-# Credential Manager loads its Play services provider by reflection (documented keep rule).
+# Credential Manager loads its Play services provider by reflection. credentials-play-services-auth
+# 1.6+ ships a narrower rule for it; this one stays as a safety net (documented keep rule).
 -if class androidx.credentials.CredentialManager
 -keep class androidx.credentials.playservices.** {
   *;
