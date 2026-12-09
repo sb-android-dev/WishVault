@@ -21,6 +21,8 @@ data class RenderedPageFields(
     val blocked: Boolean,
     /** The page says the product can't be bought now (sold out, unavailable). */
     val unavailable: Boolean = false,
+    /** The shop's own price block has rendered: no [price] by now means the page has none. */
+    val settled: Boolean = false,
 )
 
 /**
@@ -47,6 +49,7 @@ object RenderedPageParser {
             price = field("price"),
             blocked = field("blocked") == "true",
             unavailable = field("unavailable") == "true",
+            settled = field("settled") == "true",
         )
     }
 

@@ -1,5 +1,5 @@
 // Tier 2 extractor script, run in an off-screen WebView after the product page has rendered
-// (see WebViewPageExtractor). Returns a JSON string: {url, title, image, price, blocked, unavailable}.
+// (see WebViewPageExtractor). Returns a JSON string: {url, title, image, price, blocked, unavailable, settled}.
 // `price` is display text such as "₹1,899"; Kotlin parses it. Keep this free of ES2015+ features
 // that very old WebViews lack.
 (function () {
@@ -57,7 +57,9 @@
   }
 
   var host = location.hostname.replace(/^(www|m|smile)\./, '');
-  var out = { url: location.href, title: '', image: '', price: '', blocked: false, unavailable: false };
+  var out = { url: location.href, title: '', image: '', price: '', blocked: false, unavailable: false, settled: false };
+  // The shop's own price block was looked for: no price there means none, not "guess one".
+  var ownPriceOnly = false;
 
   // A store's own "can't buy this now" line, matched by its exact text (class names change).
   function hasOwnText(re) {
@@ -71,6 +73,9 @@
   }
 
   if (/^amazon\./.test(host)) {
+    // Without a featured offer ("See all buying options") Amazon has no price to pay, and the
+    // largest price on the page is a sponsored product's: never fall back to it.
+    ownPriceOnly = true;
     out.blocked = !!q('form[action*="validateCaptcha"], form[action*="Captcha"], #captchacharacters');
     out.title = text(q('#productTitle, #title'));
     var core = q('#corePriceDisplay_mobile_feature_div, #corePriceDisplay_desktop_feature_div, #corePrice_mobile_feature_div, ' +
@@ -84,6 +89,8 @@
         if (whole) out.price = text(toPay.querySelector('.a-price-symbol')) + whole + (fraction ? '.' + fraction : '');
       }
     }
+    // The buy box has rendered: whatever price it has (maybe none) is final, no need to wait more.
+    out.settled = !!out.title && !!q('#buybox, #buyBoxAccordion, #unqualifiedBuyBox, #outOfStock');
     var stock = text(q('#availability')).toLowerCase();
     out.unavailable = !!q('#outOfStock') || stock.indexOf('currently unavailable') >= 0 || stock.indexOf('out of stock') >= 0;
     var img = q('#landingImage, #imgBlkFront, img#main-image, img[id^="main-image"]');
@@ -94,7 +101,7 @@
   }
 
   if (out.unavailable) out.price = '';
-  else if (!out.blocked && !PRICE.test(out.price)) out.price = prominentPrice();
+  else if (!out.blocked && !PRICE.test(out.price)) out.price = ownPriceOnly ? '' : prominentPrice();
   if (!/^https?:/.test(out.image)) out.image = '';
   return JSON.stringify(out);
 })();
