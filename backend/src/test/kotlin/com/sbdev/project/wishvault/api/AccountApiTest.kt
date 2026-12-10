@@ -178,17 +178,37 @@ class AccountApiTest {
     }
 
     @Test
+    fun `an old token of a deleted account gets 410 and recreates nothing`() = testApplication {
+        setUp()
+        val caller = Caller(client)
+        val (listId, _) = caller.createListAndItem()
+        assertEquals(HttpStatusCode.NoContent, caller.send("DELETE", "/me").status)
+
+        // Another phone still signed in: its ID token stays valid for up to an hour.
+        assertEquals(HttpStatusCode.Gone, caller.send("GET", "/changes").status)
+        assertEquals(
+            HttpStatusCode.Gone,
+            caller.send("PUT", "/lists/$listId", """{"name":"Gadgets","createdAt":$T0,"updatedAt":$T0}""").status,
+        )
+        transaction(TestDatabase.db) {
+            assertEquals(0, Users.selectAll().where { Users.id eq caller.uid }.count())
+            assertEquals(0, Wishlists.selectAll().where { Wishlists.userId eq caller.uid }.count())
+        }
+    }
+
+    @Test
     fun `signing in again after deletion starts a fresh, working account`() = testApplication {
         setUp()
         val caller = Caller(client)
         caller.createListAndItem()
         caller.send("DELETE", "/me")
 
-        // The provisioning cache was cleared, so the next request recreates the user row.
-        val me = caller.send("GET", "/me")
+        // Signing in with the same Google account creates a new Firebase account: a new UID.
+        val again = Caller(client)
+        val me = again.send("GET", "/me")
         assertEquals(HttpStatusCode.OK, me.status)
-        assertEquals(caller.uid, Json.decodeFromString<MeResponse>(me.bodyAsText()).uid)
-        val changes = caller.send("GET", "/changes")
+        assertEquals(again.uid, Json.decodeFromString<MeResponse>(me.bodyAsText()).uid)
+        val changes = again.send("GET", "/changes")
         assertEquals(HttpStatusCode.OK, changes.status)
         assertTrue(""""lists":[]""" in changes.bodyAsText())
     }
@@ -207,6 +227,7 @@ class AccountApiTest {
 
         assertEquals(HttpStatusCode.NoContent, caller.send("DELETE", "/me").status)
         assertEquals(listOf(caller.uid), identity.deleted)
+        assertEquals(HttpStatusCode.Gone, caller.send("DELETE", "/me").status, "now it is gone for good")
     }
 
     private suspend fun Caller.createListAndItem(): Pair<String, String> {

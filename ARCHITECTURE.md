@@ -395,6 +395,7 @@ sequenceDiagram
 | ID token expired (they last about an hour). | `401 invalid_token` leads to one retry with a refreshed token (`TokenRefreshAuthenticator`). |
 | Google's signing keys unreachable. | `503` instead of `401`: the app retries later and never signs the user out for it. |
 | Provisioning on every request would be a write each time. | `UserProvisioner` caches recent users for 10 minutes, and the upsert only writes when the email or name changed or `last_seen_at` is over an hour old. |
+| Account deleted on one phone while another is still signed in (its ID token stays valid for up to an hour). | The server keeps the deleted UID for 7 days (`deleted_accounts`) and answers its tokens with `410 Gone` instead of re-creating the user; the app then signs out and clears that phone (`AccountDeletionWatcher`). Signing in again gets a new UID, so it is unaffected. |
 | FCM token rotated or the app uninstalled. | `onNewToken` re-registers; tokens FCM reports as unregistered are deleted on the next send. |
 | Duplicate, late or out-of-order pushes. | Each push carries `checkedAt`; the phone ignores one that isn't newer than what it has (and other accounts' pushes, bought items, price rises). |
 

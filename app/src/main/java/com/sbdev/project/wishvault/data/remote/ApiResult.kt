@@ -20,6 +20,9 @@ sealed interface ApiError {
     /** 401/403 even after refreshing the token: the session is no longer valid. */
     data class Unauthorized(val detail: String?, val requestId: String?) : ApiError
 
+    /** 410: the account was deleted (on another phone); this phone should sign out and clear. */
+    data class AccountDeleted(val requestId: String?) : ApiError
+
     /** 404. */
     data class NotFound(val detail: String?, val requestId: String?) : ApiError
 
@@ -39,7 +42,7 @@ sealed interface ApiError {
     val isRetryable: Boolean
         get() = when (this) {
             is Network, is RateLimited, is Server -> true
-            NotSignedIn, is Unauthorized, is NotFound, is Rejected, is Unexpected -> false
+            NotSignedIn, is Unauthorized, is AccountDeleted, is NotFound, is Rejected, is Unexpected -> false
         }
 }
 

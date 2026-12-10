@@ -43,6 +43,8 @@ class AccountDeletion(
         users.delete(uid)
         provisioner.forget(uid)
         identity.deleteUser(uid)
+        // Last, so a retry after a failed Firebase step can still get in (and finish the job).
+        users.markDeleted(uid)
         log.info("Deleted account {}", uid)
     }
 }

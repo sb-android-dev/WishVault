@@ -186,7 +186,8 @@ a readable page clears it. The app no longer reads it, since phones check every 
 
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and
-`503` means the token couldn't be checked right now (don't sign the user out).
+`503` means the token couldn't be checked right now (don't sign the user out). `410` means the
+account was deleted (`DELETE /me`, usually from another phone): sign out and clear local data.
 
 ### Sync rules
 

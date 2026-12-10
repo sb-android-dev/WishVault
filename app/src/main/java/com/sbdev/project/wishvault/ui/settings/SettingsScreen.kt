@@ -281,7 +281,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
         uri?.let(viewModel::exportCsv)
     }
 
-    val res = androidx.compose.ui.platform.LocalContext.current.resources
+    val res = androidx.compose.ui.platform.LocalResources.current
     LaunchedEffect(Unit) {
         viewModel.messageFlow.collect { msg ->
             val text = when (msg) {
