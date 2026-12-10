@@ -14,6 +14,12 @@ interface SyncRemote {
     suspend fun reportPrices(observations: List<PriceObservationDto>): ApiResult<PriceObservationsResult>
 }
 
+/** The signed-in account on the server. */
+fun interface AccountRemote {
+    /** Deletes the account and all of its data on the server, then its Firebase sign-in account. */
+    suspend fun deleteAccount(): ApiResult<Unit>
+}
+
 /** Price-check coordination with the server. */
 interface PriceRemote {
     /** The account's items no phone has read the product of lately: the ones to check. */
