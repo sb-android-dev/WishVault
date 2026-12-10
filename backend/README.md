@@ -67,6 +67,12 @@ One-time setup:
 2. Render → New → **Web Service** → Existing image `ghcr.io/sb-android-dev/wishvault-backend:latest`:
    - Region: **Singapore** (next to Neon's `ap-southeast-1`); instance type: Free.
    - Health check path: `/health/live`. Not `/health/ready`: probing that would keep Neon awake.
+   - **Keep the Image URL at `:latest`**, never a commit tag (`:6c65a2f…`) or a digest
+     (`@sha256:…`). The workflow deploys each `master` commit by passing its image to the deploy
+     hook, but that only applies to that one deploy: whenever Render deploys by itself (saving an
+     environment variable, Manual Deploy, a restart) it uses the Image URL. A pinned URL then
+     brings back that old build, which lacks newer endpoints and can't write to the newer schema.
+     Check after any redeploy that `/health/live` reports the latest `master` commit.
    - Environment: `DATABASE_URL` (Neon **pooled** URL), `FIREBASE_SERVICE_ACCOUNT_JSON` (the key
      JSON on one line), `FIREBASE_PROJECT_ID=my-wishlist-b049f`, `BEHIND_PROXY=true`.
      Render sets `PORT` itself; the server listens on it.
