@@ -35,6 +35,8 @@ How it fits together, with diagrams: **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 **Your account**
 - Sign in with Google. Your wishlist syncs between your devices and is backed up to the cloud.
 - Everything works offline; changes sync when you're back online.
+- Delete your account and all its data at any time: Settings → Account → **Delete account**
+  ([privacy policy](https://wishvault-api.onrender.com/privacy)).
 
 ---
 
@@ -162,6 +164,9 @@ When a shop's prices stop being read (the backend README has a "parse health" qu
 Sign it with the upload key (Android Studio → Build → Generate Signed App Bundle) and keep
 `app/build/outputs/mapping/release/mapping.txt` for Play Console, so crash reports show real
 class names. The keep rules are audited in `app/proguard-rules.pro`.
+
+Play Console privacy answers (Data safety, account deletion, app access):
+[docs/play-console-data-safety.md](docs/play-console-data-safety.md).
 
 ---
 

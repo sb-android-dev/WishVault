@@ -4,6 +4,8 @@ import com.sbdev.project.wishvault.data.local.WishlistDatabase
 import com.sbdev.project.wishvault.data.local.clearAndSeed
 import com.sbdev.project.wishvault.data.media.ImageStorage
 import com.sbdev.project.wishvault.data.push.PushRegistration
+import com.sbdev.project.wishvault.data.remote.AccountRemote
+import com.sbdev.project.wishvault.data.remote.ApiResult
 import com.sbdev.project.wishvault.domain.auth.AuthRepository
 import com.sbdev.project.wishvault.reminders.ReminderScheduler
 import kotlinx.coroutines.NonCancellable
@@ -30,6 +32,7 @@ class AccountSession @Inject constructor(
     private val auth: AuthRepository,
     private val db: WishlistDatabase,
     private val push: PushRegistration,
+    private val remote: AccountRemote,
 ) {
     suspend fun localPhotoCount(): Int = db.itemDao.countLocalPhotos()
 
@@ -48,6 +51,22 @@ class AccountSession @Inject constructor(
         withTimeoutOrNull(UNREGISTER_TIMEOUT_MS) { push.unregister() }
         auth.signOut()
         engine.resetLocalData()
+    }
+
+    /**
+     * Deletes the account on the server (all its data, then the sign-in account), then signs out
+     * and clears this phone's copy like [signOut]. On failure nothing changes, so the user can try
+     * again. Not cancellable: once the server may have deleted the account, the phone must follow.
+     * The server side is idempotent: retrying after a lost response deletes again and succeeds.
+     */
+    suspend fun deleteAccount(): ApiResult<Unit> = withContext(NonCancellable) {
+        val result = remote.deleteAccount()
+        if (result is ApiResult.Success) {
+            push.forget() // the server already dropped this account's tokens
+            auth.signOut()
+            engine.resetLocalData()
+        }
+        result
     }
 
     private companion object {

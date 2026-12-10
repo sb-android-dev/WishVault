@@ -14,6 +14,7 @@ import com.sbdev.project.wishvault.data.push.PushTokenStore
 import com.sbdev.project.wishvault.data.remote.FirebaseAuthInterceptor
 import com.sbdev.project.wishvault.data.remote.FirebaseIdTokenSource
 import com.sbdev.project.wishvault.data.remote.IdTokenSource
+import com.sbdev.project.wishvault.data.remote.AccountRemote
 import com.sbdev.project.wishvault.data.remote.PriceRemote
 import com.sbdev.project.wishvault.data.remote.SyncRemote
 import com.sbdev.project.wishvault.data.pricecheck.AppManualPriceCheck
@@ -72,6 +73,7 @@ abstract class NetworkBindingsModule {
     @Binds abstract fun bindIdTokenSource(impl: FirebaseIdTokenSource): IdTokenSource
     @Binds abstract fun bindSyncRemote(impl: WishVaultApi): SyncRemote
     @Binds abstract fun bindPriceRemote(impl: WishVaultApi): PriceRemote
+    @Binds abstract fun bindAccountRemote(impl: WishVaultApi): AccountRemote
     @Binds abstract fun bindPriceReporter(impl: QueuedPriceReporter): PriceReporter
     @Binds abstract fun bindManualPriceCheck(impl: AppManualPriceCheck): ManualPriceCheck
     @Binds abstract fun bindLocalDataReset(impl: AppLocalDataReset): LocalDataReset

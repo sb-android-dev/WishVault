@@ -35,10 +35,16 @@ class SettingsScreenTest {
     private val calls = mutableListOf<String>()
 
     /** Shows Settings; [step] is the sign-out step, changed by the callbacks like the ViewModel would. */
-    private fun show(account: AuthUser?, developer: Boolean = false, step: SignOutStep = SignOutStep.Idle) {
+    private fun show(
+        account: AuthUser?,
+        developer: Boolean = false,
+        step: SignOutStep = SignOutStep.Idle,
+        delete: DeleteAccountStep = DeleteAccountStep.Idle,
+    ) {
         compose.setContent {
             WishlistTheme(darkTheme = false) {
                 var signOutStep by remember { mutableStateOf(step) }
+                var deleteStep by remember { mutableStateOf(delete) }
                 SettingsScreen(
                     settings = AppSettings(),
                     account = account,
@@ -57,6 +63,10 @@ class SettingsScreenTest {
                     onRestore = {},
                     onExportCsv = {},
                     onCheckPricesNow = { calls += "check" },
+                    deleteAccountStep = deleteStep,
+                    onRequestDeleteAccount = { calls += "delete?"; deleteStep = DeleteAccountStep.Confirm },
+                    onConfirmDeleteAccount = { calls += "delete!"; deleteStep = DeleteAccountStep.Deleting },
+                    onCancelDeleteAccount = { calls += "keep"; deleteStep = DeleteAccountStep.Idle },
                 )
             }
         }
@@ -84,6 +94,7 @@ class SettingsScreenTest {
 
         compose.onAllNodesWithText(str(R.string.settings_account)).assertCountEquals(0)
         compose.onAllNodesWithText(str(R.string.action_sign_out)).assertCountEquals(0)
+        compose.onAllNodesWithText(str(R.string.settings_delete_account)).assertCountEquals(0)
         compose.onNodeWithText(str(R.string.settings_theme)).assertIsDisplayed()
     }
 
@@ -98,6 +109,54 @@ class SettingsScreenTest {
         show(asha, developer = true)
         compose.onNodeWithText(str(R.string.debug_check_prices)).performScrollTo().performClick()
         assertEquals(listOf("check"), calls)
+    }
+
+    @Test
+    fun deletingTheAccountAsksFirstAndCanBeCancelled() {
+        show(asha)
+
+        compose.onNodeWithText(str(R.string.settings_delete_account)).performClick()
+        compose.onNodeWithText(str(R.string.delete_account_title)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.delete_account_message)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.action_cancel)).performClick()
+
+        compose.onAllNodesWithText(str(R.string.delete_account_title)).assertCountEquals(0)
+        assertEquals(listOf("delete?", "keep"), calls)
+    }
+
+    @Test
+    fun confirmingTheDeletionWaitsForTheServerWithoutCancel() {
+        show(asha)
+
+        compose.onNodeWithText(str(R.string.settings_delete_account)).performClick()
+        // The dialog's button (the row behind it has the same text).
+        compose.onAllNodesWithText(str(R.string.action_delete_account))[1].performClick()
+
+        compose.onNodeWithText(str(R.string.delete_account_progress_title)).assertIsDisplayed()
+        compose.onAllNodesWithText(str(R.string.action_cancel)).assertCountEquals(0)
+        assertEquals(listOf("delete?", "delete!"), calls)
+    }
+
+    @Test
+    fun aDeletionThatFailedOfflineSaysSoAndCanBeTriedAgain() {
+        show(asha, delete = DeleteAccountStep.Failed(offline = true))
+
+        compose.onNodeWithText(str(R.string.delete_account_failed_title)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.delete_account_failed_offline)).assertIsDisplayed()
+        compose.onNodeWithText(str(R.string.action_try_again)).performClick()
+        assertEquals(listOf("delete!"), calls)
+    }
+
+    @Test
+    fun aDeletionThatFailedOnTheServerSaysToTryLater() {
+        show(asha, delete = DeleteAccountStep.Failed(offline = false))
+        compose.onNodeWithText(str(R.string.delete_account_failed_message)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aboutLinksThePrivacyPolicy() {
+        show(account = null)
+        compose.onNodeWithText(str(R.string.settings_privacy_policy)).performScrollTo().assertIsDisplayed()
     }
 
     @Test

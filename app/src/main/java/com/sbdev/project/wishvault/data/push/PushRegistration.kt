@@ -88,6 +88,21 @@ class PushRegistration @Inject constructor(
         }
     }
 
+    /**
+     * After the account was deleted on the server (which dropped its tokens): forgets and deletes
+     * this phone's token locally, without telling the server. Never throws.
+     */
+    suspend fun forget() {
+        store.set(null)
+        try {
+            tokens.deleteToken()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't delete the push token", e)
+        }
+    }
+
     private companion object {
         const val TAG = "PushRegistration"
     }

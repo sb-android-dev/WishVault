@@ -23,6 +23,8 @@ data class AppConfig(
     /** Secret of the scheduled jobs endpoint; null disables it (see CronConfig). */
     val cron: CronConfig? = null,
     val sweep: SweepConfig = SweepConfig(),
+    /** Shown on the public privacy and account-deletion pages (`CONTACT_EMAIL`). */
+    val contactEmail: String? = null,
 ) {
     companion object {
         const val DEFAULT_PORT = 8080
@@ -43,6 +45,7 @@ data class AppConfig(
                 version = env["APP_VERSION"]?.takeIf { it.isNotBlank() },
                 cron = CronConfig.fromEnv(env),
                 sweep = SweepConfig.fromEnv(env),
+                contactEmail = env["CONTACT_EMAIL"]?.takeIf { it.isNotBlank() },
             )
         }
     }
