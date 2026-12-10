@@ -31,7 +31,7 @@ class WishVaultApi(
     private val client: OkHttpClient,
     baseUrl: String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-) : SyncRemote, DeviceRemote, PriceRemote {
+) : SyncRemote, DeviceRemote, PriceRemote, AccountRemote {
     private val apiRoot: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegments("api/v1").build()
 
     // --- Account -------------------------------------------------------------------------------
@@ -39,7 +39,7 @@ class WishVaultApi(
     suspend fun me(): ApiResult<MeDto> = send(request("me").get().build(), MeDto.serializer())
 
     /** Deletes the account and all of its data on the server. */
-    suspend fun deleteAccount(): ApiResult<Unit> = send(request("me").delete().build(), null)
+    override suspend fun deleteAccount(): ApiResult<Unit> = send(request("me").delete().build(), null)
 
     /** Registers this device's FCM token (after sign-in and when the token changes). */
     override suspend fun registerDeviceToken(token: String, deviceModel: String?): ApiResult<Unit> {

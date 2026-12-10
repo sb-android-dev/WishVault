@@ -16,6 +16,7 @@ import com.sbdev.project.wishvault.data.push.PushRegistration
 import com.sbdev.project.wishvault.data.push.PushTokenSource
 import com.sbdev.project.wishvault.data.push.PushTokenStore
 import com.sbdev.project.wishvault.data.push.RegisteredToken
+import com.sbdev.project.wishvault.data.remote.ApiError
 import com.sbdev.project.wishvault.data.remote.ApiResult
 import com.sbdev.project.wishvault.data.remote.PricePointDto
 import com.sbdev.project.wishvault.data.repository.Clock
@@ -66,7 +67,13 @@ class AccountTest {
         val items = RoomWishItemRepository(db, clock, noResolution)
         val categories = RoomCategoryRepository(db, clock)
         val lists = RoomWishlistRepository(db, clock)
-        val session = AccountSession(engine, auth, db, PushRegistration(NoDevices, NoTokens, NoStore, auth) { null })
+        /** What the server answers to `DELETE /me`. */
+        var deleteAnswer: ApiResult<Unit> = ApiResult.Success(Unit)
+        var deleteCalls = 0
+        val session = AccountSession(engine, auth, db, PushRegistration(NoDevices, NoTokens, NoStore, auth) { null }) {
+            deleteCalls++
+            deleteAnswer
+        }
 
         suspend fun add(name: String, link: String = "", price: Double = 10.0, listId: Long = Wishlist.DEFAULT_ID): Long {
             now += 1_000
@@ -103,6 +110,33 @@ class AccountTest {
     fun tearDown() = phones.forEach { it.db.close() }
 
     private fun liveItems() = server.items.values.filter { it.deletedAt == null }
+
+    @Test
+    fun deletingTheAccountSignsOutAndClearsThePhone() = runTest {
+        val a = phone()
+        a.add("Phone", link = PHONE_LINK)
+        a.add("Socks")
+        a.sync()
+
+        assertTrue(a.session.deleteAccount() is ApiResult.Success)
+
+        assertEquals(1, a.deleteCalls)
+        assertEquals(null, a.auth.currentUser.value)
+        assertTrue("items are gone", a.db.itemDao.getAll().isEmpty())
+    }
+
+    @Test
+    fun aFailedDeletionChangesNothingOnThePhone() = runTest {
+        val a = phone()
+        a.add("Phone", link = PHONE_LINK)
+        a.sync()
+        a.deleteAnswer = ApiResult.Failure(ApiError.Network(java.io.IOException("offline")))
+
+        assertTrue(a.session.deleteAccount() is ApiResult.Failure)
+
+        assertEquals("uid-1", a.auth.currentUser.value?.uid)
+        assertEquals(listOf("Phone"), a.db.itemDao.getAll().map { it.item.name })
+    }
 
     @Test
     fun aSecondPhoneMergesIntoTheAccountWithoutDuplicates() = runTest {

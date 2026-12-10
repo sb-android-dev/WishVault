@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WishVault privacy policy</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.6; color: #1b1c1b;
+         max-width: 760px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { color: #006c4c; margin-bottom: 4px; }
+  h2 { color: #006c4c; margin-top: 36px; font-size: 1.25rem; }
+  .updated { color: #5b6360; margin-top: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.95rem; }
+  th, td { border: 1px solid #d5dbd7; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #e8f3ee; }
+  a { color: #006c4c; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #121413; color: #e1e3e1; }
+    h1, h2, a { color: #6bdbac; }
+    th { background: #1e2b26; }
+    th, td { border-color: #3a423e; }
+    .updated { color: #a7b0ab; }
+  }
+</style>
+</head>
+<body>
+<h1>WishVault privacy policy</h1>
+<p class="updated">Effective 10 December 2026</p>
+
+<p>WishVault ("the app", "we") is a wishlist app for Android that tracks the prices of products you
+save. This policy explains what data the app and its server handle, why, and the choices you
+have. WishVault has no ads, no analytics or tracking tools, and we never sell your data.</p>
+
+<h2>What we collect and why</h2>
+<table>
+  <tr><th>Data</th><th>Why</th><th>Where it is kept</th></tr>
+  <tr>
+    <td><strong>Your Google account details:</strong> email address, name and a Google account
+      identifier, received when you sign in with Google.</td>
+    <td>To create your account, keep your wishlist separate from other people's, and show who is
+      signed in.</td>
+    <td>Our server, and Google Firebase Authentication.</td>
+  </tr>
+  <tr>
+    <td><strong>Your wishlist:</strong> lists, categories and items, with what you enter or save
+      for them (name, note, product link, product image link, prices, target price and date,
+      priority, purchased state) and each item's price history.</td>
+    <td>To back up your wishlist and keep it in sync on all devices where you sign in.</td>
+    <td>On your phone and on our server.</td>
+  </tr>
+  <tr>
+    <td><strong>Prices the app reads:</strong> when the app checks a product's page, it sends
+      the price, currency and stock state it found to our server.</td>
+    <td>So one reading serves everyone tracking the same product, and to send price-drop and
+      back-in-stock alerts. Other users see the price, never who read it.</td>
+    <td>Our server. We note which account sent a reading, to enforce daily limits.</td>
+  </tr>
+  <tr>
+    <td><strong>Device details:</strong> a push notification token (Firebase Cloud Messaging) and
+      your phone's model name.</td>
+    <td>To send price alerts to your devices, and to tell your devices apart.</td>
+    <td>Our server, and Google Firebase.</td>
+  </tr>
+  <tr>
+    <td><strong>Price-check activity:</strong> when your account last checked prices and how many
+      readings it sent today.</td>
+    <td>To show "Last checked", and to limit manual checks and readings per day.</td>
+    <td>Our server.</td>
+  </tr>
+  <tr>
+    <td><strong>Technical data:</strong> your IP address and request details when the app
+      contacts our server.</td>
+    <td>To deliver the request and to protect the service from abuse (rate limits).</td>
+    <td>Not stored in our database. Our hosting provider may keep standard access logs for a
+      limited time.</td>
+  </tr>
+</table>
+
+<p><strong>What stays on your phone only:</strong> photos you take or pick in the app, reminders,
+your app settings, and backup or CSV files you export (saved where you choose). Your Google
+profile picture is shown from your Google account and not stored on our server.</p>
+
+<p><strong>Product pages:</strong> to check prices, your phone opens the product pages of your
+saved links directly, like a browser. Those shops receive your phone's IP address and the usual
+browser information under their own privacy policies.</p>
+
+<h2>Services we use</h2>
+<ul>
+  <li><strong>Google Firebase</strong> (Authentication and Cloud Messaging): sign-in and push
+    notifications. See <a href="https://policies.google.com/privacy">Google's privacy policy</a>.</li>
+  <li><strong>Render</strong>: hosts our server (Singapore region).</li>
+  <li><strong>Neon</strong>: hosts our PostgreSQL database (Singapore region).</li>
+</ul>
+<p>These providers process data only to run the service for us. We don't share your data with
+anyone else, except when the law requires it.</p>
+
+<h2>How long we keep it</h2>
+<p>We keep your account and wishlist for as long as your account exists. Items you delete are
+removed from your wishlist on all your devices. When you delete your account, everything listed
+above is deleted from our database at once, and your sign-in account is deleted from Firebase.
+Copies may remain in our providers' backups for a limited time, after which they are overwritten.</p>
+
+<h2>Security</h2>
+<p>All traffic between the app and our server is encrypted (HTTPS). Every request is checked
+against your Google sign-in, and each account can only reach its own data.</p>
+
+<h2>Your choices</h2>
+<ul>
+  <li><strong>See and change your data</strong> in the app at any time.</li>
+  <li><strong>Export</strong> your wishlist: Settings &rarr; Back up (a file you can restore) or Export to spreadsheet (CSV).</li>
+  <li><strong>Turn off notifications</strong> in Android's settings for the app.</li>
+  <li><strong>Delete your account</strong> and all its data: in the app, Settings &rarr; Account
+    &rarr; Delete account. Without the app, see <a href="/delete-account">how to delete your
+    account</a>.</li>
+  <li><strong>Ask us</strong> for a copy of your data, a correction, or anything else about your
+    privacy: write to <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</li>
+</ul>
+
+<h2>Children</h2>
+<p>WishVault is not directed at children under 13, and we don't knowingly collect data from
+them. If you believe a child has given us data, contact us and we will delete it.</p>
+
+<h2>Changes to this policy</h2>
+<p>If this policy changes, we will update it here and change the date above. For significant
+changes we will also tell you in the app.</p>
+
+<h2>Contact</h2>
+<p>Questions or requests: <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></p>
+</body>
+</html>

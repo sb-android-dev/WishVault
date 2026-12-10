@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.sbdev.project.wishvault.reminders.Notifications
@@ -34,7 +35,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.CurrencyExchange
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.TableChart
@@ -97,6 +100,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import com.sbdev.project.wishvault.data.remote.ApiError
 import com.sbdev.project.wishvault.data.remote.ApiResult
 import com.sbdev.project.wishvault.data.remote.WishVaultApi
 import kotlinx.coroutines.launch
@@ -124,6 +128,20 @@ sealed interface SignOutStep {
 
     /** Some changes couldn't be uploaded; signing out anyway loses them. */
     data class Unsynced(val changes: Int) : SignOutStep
+}
+
+/** Where the user is in deleting their account. */
+sealed interface DeleteAccountStep {
+    data object Idle : DeleteAccountStep
+
+    /** Asking to confirm. */
+    data object Confirm : DeleteAccountStep
+
+    /** Waiting for the server; can't be cancelled. */
+    data object Deleting : DeleteAccountStep
+
+    /** The server couldn't delete it; nothing changed on the phone. */
+    data class Failed(val offline: Boolean) : DeleteAccountStep
 }
 
 @HiltViewModel
@@ -187,6 +205,29 @@ class SettingsViewModel @Inject constructor(
         _signOutStep.value = SignOutStep.Idle
     }
 
+    private val _deleteAccountStep = MutableStateFlow<DeleteAccountStep>(DeleteAccountStep.Idle)
+    val deleteAccountStep: StateFlow<DeleteAccountStep> = _deleteAccountStep
+
+    fun requestDeleteAccount() {
+        if (_deleteAccountStep.value != DeleteAccountStep.Deleting) _deleteAccountStep.value = DeleteAccountStep.Confirm
+    }
+
+    /** The app shows the sign-in screen as soon as the account is gone. */
+    fun confirmDeleteAccount() {
+        if (_deleteAccountStep.value == DeleteAccountStep.Deleting) return
+        _deleteAccountStep.value = DeleteAccountStep.Deleting
+        viewModelScope.launch {
+            _deleteAccountStep.value = when (val result = session.deleteAccount()) {
+                is ApiResult.Success -> DeleteAccountStep.Idle
+                is ApiResult.Failure -> DeleteAccountStep.Failed(offline = result.error is ApiError.Network)
+            }
+        }
+    }
+
+    fun cancelDeleteAccount() {
+        if (_deleteAccountStep.value != DeleteAccountStep.Deleting) _deleteAccountStep.value = DeleteAccountStep.Idle
+    }
+
     private val messages = Channel<SettingsMessage>(Channel.BUFFERED)
     val messageFlow: Flow<SettingsMessage> = messages.receiveAsFlow()
 
@@ -228,6 +269,7 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
     val developer by viewModel.developer.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val signOutStep by viewModel.signOutStep.collectAsStateWithLifecycle()
+    val deleteAccountStep by viewModel.deleteAccountStep.collectAsStateWithLifecycle()
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let(viewModel::exportJson)
@@ -264,6 +306,10 @@ fun SettingsRoot(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMode
         onConfirmSignOut = viewModel::confirmSignOut,
         onSignOutAnyway = viewModel::signOutAnyway,
         onCancelSignOut = viewModel::cancelSignOut,
+        deleteAccountStep = deleteAccountStep,
+        onRequestDeleteAccount = viewModel::requestDeleteAccount,
+        onConfirmDeleteAccount = viewModel::confirmDeleteAccount,
+        onCancelDeleteAccount = viewModel::cancelDeleteAccount,
         onSetTheme = { viewModel.setTheme(it) },
         onSetDynamicColor = { viewModel.setDynamicColor(it) },
         onSetCurrency = { viewModel.setCurrency(it) },
@@ -298,7 +344,12 @@ fun SettingsScreen(
     onRestore: () -> Unit,
     onExportCsv: () -> Unit,
     onCheckPricesNow: () -> Unit,
+    deleteAccountStep: DeleteAccountStep = DeleteAccountStep.Idle,
+    onRequestDeleteAccount: () -> Unit = {},
+    onConfirmDeleteAccount: () -> Unit = {},
+    onCancelDeleteAccount: () -> Unit = {},
 ) {
+    val uriHandler = LocalUriHandler.current
     var themeDialog by rememberSaveable { mutableStateOf(false) }
     var currencyDialog by rememberSaveable { mutableStateOf(false) }
     var confirmRestore by rememberSaveable { mutableStateOf(false) }
@@ -327,6 +378,14 @@ fun SettingsScreen(
                     supportingContent = { Text(stringResource(R.string.settings_sign_out_desc)) },
                     leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null) },
                     modifier = Modifier.clickable(onClick = onRequestSignOut),
+                )
+                ListItem(
+                    headlineContent = {
+                        Text(stringResource(R.string.settings_delete_account), color = MaterialTheme.colorScheme.error)
+                    },
+                    supportingContent = { Text(stringResource(R.string.settings_delete_account_desc)) },
+                    leadingContent = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
+                    modifier = Modifier.clickable(onClick = onRequestDeleteAccount),
                 )
             }
 
@@ -391,6 +450,12 @@ fun SettingsScreen(
                 supportingContent = { Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)) },
                 leadingContent = { Icon(Icons.Outlined.Info, null) },
             )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_privacy_policy)) },
+                supportingContent = { Text(stringResource(R.string.settings_privacy_policy_desc)) },
+                leadingContent = { Icon(Icons.Outlined.Policy, null) },
+                modifier = Modifier.clickable { uriHandler.openUri(PRIVACY_POLICY_URL) },
+            )
         }
     }
 
@@ -419,6 +484,11 @@ fun SettingsScreen(
         onConfirm = onConfirmSignOut,
         onSignOutAnyway = onSignOutAnyway,
         onCancel = onCancelSignOut,
+    )
+    DeleteAccountDialogs(
+        step = deleteAccountStep,
+        onConfirm = onConfirmDeleteAccount,
+        onCancel = onCancelDeleteAccount,
     )
     if (confirmRestore) {
         AlertDialog(
@@ -513,6 +583,57 @@ private fun SignOutDialogs(
                     Text(stringResource(R.string.action_sign_out_anyway), color = MaterialTheme.colorScheme.error)
                 }
             },
+            dismissButton = cancel,
+        )
+    }
+}
+
+/** The public privacy policy, served by the backend (Play links to the same page). */
+private val PRIVACY_POLICY_URL = BuildConfig.API_BASE_URL + "privacy"
+
+@Composable
+private fun DeleteAccountDialogs(
+    step: DeleteAccountStep,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val cancel = @Composable { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } }
+    val delete = @Composable { label: Int ->
+        TextButton(onClick = onConfirm) { Text(stringResource(label), color = MaterialTheme.colorScheme.error) }
+    }
+    when (step) {
+        DeleteAccountStep.Idle -> Unit
+        DeleteAccountStep.Confirm -> AlertDialog(
+            onDismissRequest = onCancel,
+            icon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(stringResource(R.string.delete_account_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.delete_account_message))
+                    Text(stringResource(R.string.delete_account_backup_hint))
+                }
+            },
+            confirmButton = { delete(R.string.action_delete_account) },
+            dismissButton = cancel,
+        )
+        DeleteAccountStep.Deleting -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.delete_account_progress_title)) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                    Text(stringResource(R.string.delete_account_progress_message))
+                }
+            },
+            confirmButton = {},
+        )
+        is DeleteAccountStep.Failed -> AlertDialog(
+            onDismissRequest = onCancel,
+            title = { Text(stringResource(R.string.delete_account_failed_title)) },
+            text = {
+                Text(stringResource(if (step.offline) R.string.delete_account_failed_offline else R.string.delete_account_failed_message))
+            },
+            confirmButton = { delete(R.string.action_try_again) },
             dismissButton = cancel,
         )
     }

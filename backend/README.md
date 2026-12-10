@@ -23,6 +23,7 @@ All settings come from environment variables:
 | `FIREBASE_PROJECT_ID` | no | If set, the key must belong to this project (`my-wishlist-b049f`) |
 | `CRON_SECRET` | no | Secret a sweep trigger sends as `X-Cron-Secret` (32+ characters, e.g. `openssl rand -hex 32`); unset turns `/internal/jobs/*` off |
 | `PRICE_RECHECK_HOURS` | no | Default 20: a product a phone read within this many hours isn't due for another check (`GET /api/v1/prices/due`); also the server sweep's interval |
+| `CONTACT_EMAIL` | no | Contact address shown on `/privacy` and `/delete-account`; unset leaves a `{{CONTACT_EMAIL}}` placeholder (logged as a warning) |
 | `BEHIND_PROXY` | no | `true` on hosts with a load balancer: the last `X-Forwarded-For` hop becomes the client IP for rate limiting |
 
 \* One of the two is required. Never commit the key; `.gitignore` covers `*-firebase-adminsdk-*.json`.
@@ -86,6 +87,8 @@ minute while the instance (and then Neon) wakes up.
 | :--- | :--- | :--- |
 | `GET` | `/health/live` | Process is up |
 | `GET` | `/health/ready` | Database reachable (`SELECT 1`), else `503` |
+| `GET` | `/privacy` | Privacy policy (public HTML page; the Play listing links to it) |
+| `GET` | `/delete-account` | How to delete an account, also without the app (public HTML page, for Play) |
 | `GET` | `/api/v1/me` | Signed-in user's profile (creates the account on first request); `developer: true` shows the app's Developer tools (set by hand: `UPDATE users SET developer = TRUE WHERE email = '...'`) |
 | `DELETE` | `/api/v1/me` | Delete the account: all data, then the Firebase sign-in account |
 | `POST` | `/api/v1/devices/token` | Register this device's FCM token `{token, deviceModel}` (moves it from any other account) |

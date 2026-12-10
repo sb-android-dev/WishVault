@@ -13,6 +13,7 @@ import com.sbdev.project.wishvault.api.plugins.configureStatusPages
 import com.sbdev.project.wishvault.api.plugins.userRateLimited
 import com.sbdev.project.wishvault.api.routes.healthRoutes
 import com.sbdev.project.wishvault.api.routes.jobRoutes
+import com.sbdev.project.wishvault.api.routes.legalRoutes
 import com.sbdev.project.wishvault.api.routes.priceRoutes
 import com.sbdev.project.wishvault.api.routes.syncRoutes
 import com.sbdev.project.wishvault.api.routes.userRoutes
@@ -54,6 +55,7 @@ fun Application.module(vararg dependencies: Module) {
 
     routing {
         healthRoutes(get(), getKoin().getOrNull<AppConfig>()?.version)
+        legalRoutes(getKoin().getOrNull<AppConfig>()?.contactEmail)
         jobRoutes(getKoin().getOrNull<CronConfig>(), getKoin().getOrNull<SweepLauncher>())
         authenticate(FIREBASE_AUTH) {
             userRateLimited {

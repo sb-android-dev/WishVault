@@ -56,11 +56,16 @@ class AppConfigTest {
         assertEquals(AppConfig.DEFAULT_PORT, config.port)
         assertEquals(DatabaseConfig.DEFAULT_POOL_SIZE, config.database.maxPoolSize)
         assertEquals("{}", config.firebase?.serviceAccountJson)
+        assertEquals(null, config.contactEmail)
 
         val custom = AppConfig.fromEnv(
-            mapOf("DATABASE_URL" to "postgresql://localhost/db", "PORT" to "9000", "DATABASE_POOL_SIZE" to "3", key),
+            mapOf(
+                "DATABASE_URL" to "postgresql://localhost/db", "PORT" to "9000", "DATABASE_POOL_SIZE" to "3",
+                "CONTACT_EMAIL" to "privacy@example.com", key,
+            ),
         )
         assertEquals(9000, custom.port)
+        assertEquals("privacy@example.com", custom.contactEmail)
         assertEquals(3, custom.database.maxPoolSize)
     }
 
