@@ -1,12 +1,15 @@
 package com.sbdev.project.wishvault.api.repository
 
 import com.sbdev.project.wishvault.api.auth.FirebaseUserPrincipal
+import com.sbdev.project.wishvault.api.db.DeletedAccounts
 import com.sbdev.project.wishvault.api.db.Users
 import com.sbdev.project.wishvault.api.db.query
 import org.jetbrains.exposed.v1.core.VarCharColumnType
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.time.OffsetDateTime
 
@@ -23,19 +26,28 @@ interface UserRepository {
     /**
      * Creates the user on first sight (just-in-time provisioning) and keeps their email and name
      * current. Safe to call repeatedly and concurrently.
+     *
+     * @return false if this UID was deleted ([markDeleted]): its old tokens must not bring it back.
      */
-    suspend fun provision(user: FirebaseUserPrincipal)
+    suspend fun provision(user: FirebaseUserPrincipal): Boolean
 
     suspend fun find(uid: String): UserProfile?
 
     /** Deletes the user and, through cascading foreign keys, everything they own. */
     suspend fun delete(uid: String)
+
+    /**
+     * Remembers that [uid] was deleted, so its still-valid tokens can't re-create it (see V11).
+     * Forgets deletions older than a week: by then no token of theirs is valid.
+     */
+    suspend fun markDeleted(uid: String)
 }
 
 class ExposedUserRepository(private val db: Database) : UserRepository {
 
-    override suspend fun provision(user: FirebaseUserPrincipal) {
-        db.query {
+    override suspend fun provision(user: FirebaseUserPrincipal): Boolean = db.query {
+        if (DeletedAccounts.selectAll().where { DeletedAccounts.userId eq user.uid }.any()) return@query false
+        run {
             // Writes only when something changed or last_seen_at is over an hour old, so routine
             // requests don't each rewrite the row.
             exec(
@@ -58,10 +70,22 @@ class ExposedUserRepository(private val db: Database) : UserRepository {
                 ),
             )
         }
+        true
     }
 
     override suspend fun delete(uid: String) {
         db.query { Users.deleteWhere { Users.id eq uid } }
+    }
+
+    override suspend fun markDeleted(uid: String) {
+        db.query {
+            DeletedAccounts.insertIgnore { it[userId] = uid }
+            DeletedAccounts.deleteWhere { deletedAt less OffsetDateTime.now().minusDays(DELETED_ACCOUNT_DAYS) }
+        }
+    }
+
+    private companion object {
+        const val DELETED_ACCOUNT_DAYS = 7L
     }
 
     override suspend fun find(uid: String): UserProfile? = db.query {

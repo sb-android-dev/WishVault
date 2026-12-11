@@ -2,6 +2,7 @@ package com.sbdev.project.wishvault.api.repository
 
 import com.sbdev.project.wishvault.api.TestDatabase
 import com.sbdev.project.wishvault.api.auth.FirebaseUserPrincipal
+import com.sbdev.project.wishvault.api.db.DeletedAccounts
 import com.sbdev.project.wishvault.api.db.Users
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -12,8 +13,10 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.time.OffsetDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
 
 class UserRepositoryTest {
@@ -97,5 +100,29 @@ class UserRepositoryTest {
     @Test
     fun `unknown user is null`() = runBlocking {
         assertNull(repository.find(newUid()))
+    }
+
+    @Test
+    fun `a deleted account is not provisioned again`() = runBlocking {
+        val uid = newUid()
+        assertTrue(repository.provision(FirebaseUserPrincipal(uid, "ada@example.com", "Ada")))
+        repository.delete(uid)
+        repository.markDeleted(uid)
+        repository.markDeleted(uid) // a retried deletion
+
+        assertFalse(repository.provision(FirebaseUserPrincipal(uid, "ada@example.com", "Ada")))
+        assertEquals(0, rowCount(uid))
+    }
+
+    @Test
+    fun `deletions older than a week are forgotten`() = runBlocking {
+        val old = newUid()
+        repository.markDeleted(old)
+        transaction(TestDatabase.db) {
+            exec("UPDATE deleted_accounts SET deleted_at = CURRENT_TIMESTAMP - INTERVAL '8 days' WHERE user_id = '$old'")
+        }
+        repository.markDeleted(newUid()) // the next deletion tidies up
+
+        assertEquals(0, transaction(TestDatabase.db) { DeletedAccounts.selectAll().where { DeletedAccounts.userId eq old }.count() })
     }
 }

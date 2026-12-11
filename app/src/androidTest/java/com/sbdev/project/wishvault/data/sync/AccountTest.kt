@@ -126,6 +126,23 @@ class AccountTest {
     }
 
     @Test
+    fun anAccountDeletedOnAnotherPhoneIsClearedHereToo() = runTest {
+        val a = phone()
+        a.add("Phone", link = PHONE_LINK)
+        a.sync()
+        val signal = AccountDeletedSignal()
+        AccountDeletionWatcher(signal, a.auth, a.session, backgroundScope).start()
+        testScheduler.runCurrent()
+
+        signal.raise() // the API client got 410 Gone
+        testScheduler.runCurrent()
+
+        assertEquals(null, a.auth.currentUser.value)
+        assertTrue(a.db.itemDao.getAll().isEmpty())
+        assertEquals("the server isn't asked to delete it again", 0, a.deleteCalls)
+    }
+
+    @Test
     fun aFailedDeletionChangesNothingOnThePhone() = runTest {
         val a = phone()
         a.add("Phone", link = PHONE_LINK)

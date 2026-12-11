@@ -12,6 +12,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.sbdev.project.wishvault.data.pricecheck.PriceCheckScheduler
 import com.sbdev.project.wishvault.data.push.PushScheduler
+import com.sbdev.project.wishvault.data.sync.AccountDeletionWatcher
 import com.sbdev.project.wishvault.data.sync.SyncScheduler
 import com.sbdev.project.wishvault.di.ApplicationScope
 import com.sbdev.project.wishvault.domain.url.LinkResolutionScheduler
@@ -32,6 +33,7 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
     @Inject lateinit var priceCheck: PriceCheckScheduler
     @Inject lateinit var sync: SyncScheduler
     @Inject lateinit var push: PushScheduler
+    @Inject lateinit var accountDeletion: AccountDeletionWatcher
     @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
     override val workManagerConfiguration: Configuration
@@ -46,6 +48,7 @@ class WishListApplication : Application(), Configuration.Provider, SingletonImag
         priceCheck.start(appScope)
         sync.start()
         push.start()
+        accountDeletion.start()
     }
 
     /**

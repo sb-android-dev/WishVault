@@ -67,6 +67,12 @@ One-time setup:
 2. Render → New → **Web Service** → Existing image `ghcr.io/sb-android-dev/wishvault-backend:latest`:
    - Region: **Singapore** (next to Neon's `ap-southeast-1`); instance type: Free.
    - Health check path: `/health/live`. Not `/health/ready`: probing that would keep Neon awake.
+   - **Keep the Image URL at `:latest`**, never a commit tag (`:6c65a2f…`) or a digest
+     (`@sha256:…`). The workflow deploys each `master` commit by passing its image to the deploy
+     hook, but that only applies to that one deploy: whenever Render deploys by itself (saving an
+     environment variable, Manual Deploy, a restart) it uses the Image URL. A pinned URL then
+     brings back that old build, which lacks newer endpoints and can't write to the newer schema.
+     Check after any redeploy that `/health/live` reports the latest `master` commit.
    - Environment: `DATABASE_URL` (Neon **pooled** URL), `FIREBASE_SERVICE_ACCOUNT_JSON` (the key
      JSON on one line), `FIREBASE_PROJECT_ID=my-wishlist-b049f`, `BEHIND_PROXY=true`.
      Render sets `PORT` itself; the server listens on it.
@@ -180,7 +186,8 @@ a readable page clears it. The app no longer reads it, since phones check every 
 
 Everything under `/api/v1` needs `Authorization: Bearer <Firebase ID token>`: a missing token is
 `401`, an invalid or expired one is `401` with `error="invalid_token"` (refresh and retry), and
-`503` means the token couldn't be checked right now (don't sign the user out).
+`503` means the token couldn't be checked right now (don't sign the user out). `410` means the
+account was deleted (`DELETE /me`, usually from another phone): sign out and clear local data.
 
 ### Sync rules
 

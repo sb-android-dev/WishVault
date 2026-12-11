@@ -95,6 +95,18 @@ class WishVaultApiTest {
     }
 
     @Test
+    fun `410 means the account was deleted, and says so`() = runTest {
+        var deletedCalls = 0
+        val client = OkHttpClient.Builder().addInterceptor(FirebaseAuthInterceptor(tokens)).build()
+        val api = WishVaultApi(client, server.url("/").toString(), Dispatchers.Unconfined) { deletedCalls++ }
+        server.enqueue(problem(410, "This account was deleted", requestId = "r9"))
+
+        assertEquals(ApiResult.Failure(ApiError.AccountDeleted("r9")), api.changes(since = 0))
+        assertEquals(1, deletedCalls)
+        assertFalse(ApiError.AccountDeleted("r9").isRetryable)
+    }
+
+    @Test
     fun `signed out fails without calling the server`() = runTest {
         tokens.signedIn = false
 
