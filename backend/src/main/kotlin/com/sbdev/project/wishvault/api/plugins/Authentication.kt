@@ -1,5 +1,6 @@
 package com.sbdev.project.wishvault.api.plugins
 
+import com.sbdev.project.wishvault.api.auth.AccountDeletedException
 import com.sbdev.project.wishvault.api.auth.FirebaseUserPrincipal
 import com.sbdev.project.wishvault.api.auth.InvalidTokenException
 import com.sbdev.project.wishvault.api.auth.TokenVerificationUnavailableException
@@ -75,7 +76,12 @@ class FirebaseAuthenticationProvider internal constructor(config: Config) : Auth
             throw ApiException(HttpStatusCode.ServiceUnavailable, "Sign-in can't be checked right now; try again shortly")
         }
 
-        provisioner.ensure(principal)
+        try {
+            provisioner.ensure(principal)
+        } catch (e: AccountDeletedException) {
+            // Another phone deleted the account; this one should sign out and clear its copy.
+            throw ApiException(HttpStatusCode.Gone, "This account was deleted")
+        }
         context.principal(principal)
     }
 

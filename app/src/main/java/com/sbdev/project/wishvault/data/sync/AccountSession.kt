@@ -61,12 +61,18 @@ class AccountSession @Inject constructor(
      */
     suspend fun deleteAccount(): ApiResult<Unit> = withContext(NonCancellable) {
         val result = remote.deleteAccount()
-        if (result is ApiResult.Success) {
-            push.forget() // the server already dropped this account's tokens
-            auth.signOut()
-            engine.resetLocalData()
-        }
+        if (result is ApiResult.Success) clearDeletedAccount()
         result
+    }
+
+    /**
+     * The account no longer exists on the server (deleted here, or on another phone): signs out
+     * and clears this phone's copy. Nothing is uploaded: there is no account to upload to.
+     */
+    suspend fun clearDeletedAccount() = withContext(NonCancellable) {
+        push.forget() // the server already dropped this account's tokens
+        auth.signOut()
+        engine.resetLocalData()
     }
 
     private companion object {

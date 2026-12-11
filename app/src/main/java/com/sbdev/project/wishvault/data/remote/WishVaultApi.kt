@@ -31,6 +31,8 @@ class WishVaultApi(
     private val client: OkHttpClient,
     baseUrl: String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Called when the server says the account was deleted (410), from any call. */
+    private val onAccountDeleted: () -> Unit = {},
 ) : SyncRemote, DeviceRemote, PriceRemote, AccountRemote {
     private val apiRoot: HttpUrl = baseUrl.toHttpUrl().newBuilder().addPathSegments("api/v1").build()
 
@@ -169,6 +171,7 @@ class WishVaultApi(
         return when (code) {
             401, 403 -> ApiError.Unauthorized(detail, requestId)
             404 -> ApiError.NotFound(detail, requestId)
+            410 -> ApiError.AccountDeleted(requestId).also { onAccountDeleted() }
             429 -> ApiError.RateLimited(header("Retry-After")?.trim()?.toLongOrNull(), requestId)
             400, 409, 413, 415, 422 -> ApiError.Rejected(code, detail, requestId)
             in 500..599 -> ApiError.Server(code, detail, requestId)

@@ -77,8 +77,10 @@ App content → **Data safety** (and the account-deletion question):
 - In-app path: **Settings → Account → Delete account**. It calls `DELETE /api/v1/me`, which deletes
   all the account's data and then its Firebase sign-in account, and the app signs out and clears
   the phone.
-- Data kept after deletion: none linked to the user. Product price readings stay as anonymous
-  product data (`product_prices.observed_by` is set to NULL).
+- Data kept after deletion: none linked to the user's identity. Product price readings stay as
+  anonymous product data (`product_prices.observed_by` is set to NULL). The deleted Firebase UID
+  alone is kept for 7 days (`deleted_accounts`, V11) so other phones still signed in get `410 Gone`
+  and clear themselves instead of re-creating the account.
 
 ## Target audience and content
 

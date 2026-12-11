@@ -61,12 +61,19 @@ class FakeTokenVerifier : TokenVerifier {
 
 class InMemoryUserRepository : UserRepository {
     val users = mutableMapOf<String, UserProfile>()
+    val deleted = mutableSetOf<String>()
     var provisionCalls = 0
 
-    override suspend fun provision(user: FirebaseUserPrincipal) {
+    override suspend fun provision(user: FirebaseUserPrincipal): Boolean {
         provisionCalls++
+        if (user.uid in deleted) return false
         val createdAt = users[user.uid]?.createdAt ?: OffsetDateTime.of(2026, 1, 2, 3, 4, 5, 0, ZoneOffset.UTC)
         users[user.uid] = UserProfile(user.uid, user.email, user.name, createdAt)
+        return true
+    }
+
+    override suspend fun markDeleted(uid: String) {
+        deleted += uid
     }
 
     override suspend fun find(uid: String): UserProfile? = users[uid]

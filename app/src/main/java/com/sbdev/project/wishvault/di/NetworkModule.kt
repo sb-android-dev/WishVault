@@ -15,6 +15,7 @@ import com.sbdev.project.wishvault.data.remote.FirebaseAuthInterceptor
 import com.sbdev.project.wishvault.data.remote.FirebaseIdTokenSource
 import com.sbdev.project.wishvault.data.remote.IdTokenSource
 import com.sbdev.project.wishvault.data.remote.AccountRemote
+import com.sbdev.project.wishvault.data.sync.AccountDeletedSignal
 import com.sbdev.project.wishvault.data.remote.PriceRemote
 import com.sbdev.project.wishvault.data.remote.SyncRemote
 import com.sbdev.project.wishvault.data.pricecheck.AppManualPriceCheck
@@ -47,6 +48,7 @@ object NetworkModule {
     fun provideWishVaultApi(
         authInterceptor: FirebaseAuthInterceptor,
         authenticator: TokenRefreshAuthenticator,
+        accountDeleted: AccountDeletedSignal,
     ): WishVaultApi {
         val client = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -63,7 +65,7 @@ object NetworkModule {
             .addInterceptor(authInterceptor)
             .authenticator(authenticator)
             .build()
-        return WishVaultApi(client, BuildConfig.API_BASE_URL)
+        return WishVaultApi(client, BuildConfig.API_BASE_URL, onAccountDeleted = accountDeleted::raise)
     }
 }
 

@@ -129,6 +129,13 @@ object ProductPrices : Table("product_prices") {
     override val primaryKey = PrimaryKey(productHash)
 }
 
+/** Firebase UIDs deleted with `DELETE /me` (V11); their old tokens get 410 Gone. */
+object DeletedAccounts : Table("deleted_accounts") {
+    val userId = varchar("user_id", 128)
+    val deletedAt = timestampWithTimeZone("deleted_at").defaultExpression(CurrentTimestampWithTimeZone)
+    override val primaryKey = PrimaryKey(userId)
+}
+
 object FcmTokens : Table("fcm_tokens") {
     val token = text("token")
     val userId = fk("user_id", Users.id, ReferenceOption.CASCADE)
