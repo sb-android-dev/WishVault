@@ -31,6 +31,18 @@ reviewers: "Tap *Sign in with Google* and use any Google account."
 
 **No**, the app doesn't contain ads.
 
+## Advertising ID
+
+App content → **Advertising ID**: **No**, the app doesn't use an advertising ID.
+
+The release build's merged manifest has no `com.google.android.gms.permission.AD_ID` permission:
+there are no ad, analytics or attribution libraries (Firebase Auth and Messaging don't add it).
+On Android 13+ an app without that permission gets a zeroed ID anyway. The app manifest also
+removes `AD_ID` (`tools:node="remove"`), so a library can't add it unnoticed. If ads or analytics
+are ever wanted, that line must go, and this answer, the Data safety "Device or other IDs" entry
+and the privacy policy all need to change. Check with
+`grep AD_ID app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml`.
+
 ## Data safety
 
 ### Data collection and security
@@ -64,6 +76,15 @@ on the device), contacts, messages, files, calendar, financial info, health, web
 app info and performance (no crash reporting or analytics), audio.
 
 Notes:
+- **Photos are not collected.** Users can add their own photo to an item (Android's Photo Picker
+  or the system camera; the app declares no photo, storage or camera permission). The image is
+  copied into the app's private storage on the phone and never leaves it: sync sends only web
+  image links (`https://…`; `SyncMappers.isWebImage` drops local ones) and backups leave local
+  photos out. Play counts data as collected only when it is sent off the device, so the answer for
+  **Photos and videos** is *not collected*.
+  **When 4.2.4 (photo cloud storage) ships, this changes:** declare Photos and videos → **Photos**
+  as collected (App functionality; optional, since adding a photo is the user's choice), and update
+  the privacy policy's "stays on your phone" paragraph.
 - The phone's **model name** is sent with the push token, to tell a user's devices apart. It
   isn't an identifier; it is covered by the Device IDs entry above.
 - **IP addresses** reach the server with every request and are used only for rate limiting; they

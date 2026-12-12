@@ -19,11 +19,10 @@ configure<ApplicationExtension> {
 
     defaultConfig {
         applicationId = "com.sbdev.project.wishvault"
-        // Android 8.0: java.time, notification channels and adaptive icons without fallbacks.
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "2.0"
+        versionCode = 1
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
