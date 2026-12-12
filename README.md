@@ -68,8 +68,8 @@ it; mark an item **Purchased** to stop tracking it.
 ### Build and run
 
 ```sh
-git clone <this repository>
-cd MyWishlist
+git clone https://github.com/sb-android-dev/WishVault.git
+cd WishVault
 ./gradlew :app:installDebug        # or Run ▶ in Android Studio
 ```
 
